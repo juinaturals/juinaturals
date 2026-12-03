@@ -47,6 +47,15 @@ export default {
       });
     }
 
+    // Keep source files from the previous Pages layout from being served as assets.
+    if (
+      url.pathname.startsWith("/functions/") ||
+      url.pathname === "/worker.js" ||
+      url.pathname === "/wrangler.jsonc"
+    ) {
+      return new Response("Not found", { status: 404 });
+    }
+
     return env.ASSETS.fetch(request);
   },
 };
