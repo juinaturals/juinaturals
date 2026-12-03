@@ -8,6 +8,6 @@
     "run_worker_first": ["/", "/api/*"]
   },
   "kv_namespaces": [
-    { "binding": "JUINATURALS", "id": "5656cfd5807844e294e2f4fab131ef3b" }
+    { "binding": "JUINATURALS", "id": "38f7f1e271bc4643b440d941c2e7991d" }
   ]
 }
