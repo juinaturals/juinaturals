@@ -1,0 +1,452 @@
+import html from "./index.html";
+
+const J = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
+const R = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: J });
+
+// Defaults for the four starter products (used until you save in Admin)
+const DEF = { moringa: 159, beetroot: 179, tomato: 179, onion: 139 };
+const SH = { pune: 40, mh: 60, india: 90, free: 599 };
+const STATUS = ["Awaiting payment", "Order placed", "Packing", "Dispatched", "Delivered", "Cancelled"];
+
+const pr = (p, z) => (z == 50 ? Math.round((p * 0.55) / 5) * 5 : z == 250 ? Math.round((p * 2.2) / 10) * 10 : p);
+const zone = (p) => (/^41[12]/.test(p) ? "pune" : /^4[0-4]/.test(p) ? "mh" : "india");
+const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+
+async function hmac(key, msg) {
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return hex(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg)));
+}
+
+const same = (a, b) => a.length === b.length && [...a].reduce((x, c, i) => x | (c.charCodeAt(0) ^ b.charCodeAt(i)), 0) === 0;
+const isAdmin = (rq, env) => !!env.ADMIN_PIN && rq.headers.get("x-admin-pin") === env.ADMIN_PIN;
+const getOrder = async (env, id) => JSON.parse((await env.JUINATURALS.get("order:" + id)) || "null");
+const putOrder = (env, o) => env.JUINATURALS.put("order:" + o.id, JSON.stringify(o));
+const push = (o, s, n) => { o.status = s; o.history.push({ s, t: Date.now(), n: n || "" }); };
+
+async function markPaid(env, o, pid) {
+  if (o.paid) return;
+  o.paid = true; o.pid = pid;
+  push(o, "Order placed", "Payment received");
+  await putOrder(env, o);
+}
+
+const clean = (v, n) => String(v ?? "").replace(/[<>]/g, "").trim().slice(0, n);
+const enc = new TextEncoder();
+
+async function pbk(pin, salt) {
+  const k = await crypto.subtle.importKey("raw", enc.encode(pin), "PBKDF2", false, ["deriveBits"]);
+  return hex(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations: 100000 }, k, 256));
+}
+
+const goodPin = (p) => /^\d{6}$/.test(p) && !/^(\d)\1{5}$/.test(p) && !"01234567890".includes(p) && !"09876543210".includes(p);
+const locked = async (env, ph) => +((await env.JUINATURALS.get("att:" + ph)) || 0) >= 5;
+const failed = async (env, ph) => env.JUINATURALS.put("att:" + ph, String(+((await env.JUINATURALS.get("att:" + ph)) || 0) + 1), { expirationTtl: 900 });
+const sec = (env) => env.SESSION_SECRET || "jui-naturals-default-secret-change-in-cf";
+
+async function mkTok(env, ph) {
+  const p = ph + "." + (Date.now() + 30 * 864e5);
+  return p + "." + (await hmac(sec(env), p));
+}
+
+async function who(rq, env) {
+  const [ph, exp, sig] = (rq.headers.get("x-token") || "").split(".");
+  if (!ph || !sig || +exp < Date.now()) return null;
+  return same(await hmac(sec(env), ph + "." + exp), sig) ? ph : null;
+}
+
+const getAcct = async (env, ph) => JSON.parse((await env.JUINATURALS.get("acct:" + ph)) || "null");
+const putAcct = (env, a) => env.JUINATURALS.put("acct:" + a.phone, JSON.stringify(a));
+const pub = (o) => ({ id: o.id, paid: o.paid, status: o.status, items: o.items, cart: o.cart, ship: o.ship, total: o.total, courier: o.courier, awb: o.awb, url: o.url, history: o.history, created: o.created });
+const DEFCP = [{ c: "WELCOME10", t: "p", v: 10, max: 100, min: 299, on: true }, { c: "SAVE50", t: "f", v: 50, min: 499, on: true }];
+
+function quote(st, items, code) {
+  let sub = 0; const lines = [], cart = [];
+  for (const it of (Array.isArray(items) ? items : []).slice(0, 40)) {
+    const s = st[it.k] || (DEF[it.k] ? { a: true, p: DEF[it.k] } : null);
+    if (!s || !s.a) return { err: "An item in your cart is not available right now" };
+    const z = [50, 100, 250].includes(+it.z) ? +it.z : 100, q = Math.min(Math.max(parseInt(it.q) || 1, 1), 20);
+    sub += pr(+s.p, z) * q;
+    lines.push(`${clean(it.n || it.k, 60)} ${z} g × ${q}`);
+    cart.push({ k: clean(it.k, 30), z, q });
+  }
+  let disc = 0, msg = "", cc = "";
+  if (code) {
+    cc = clean(code, 20).toUpperCase();
+    const c = (Array.isArray(st._cp) ? st._cp : DEFCP).find((x) => x.on && x.c === cc);
+    if (!c) msg = "Invalid coupon code";
+    else if (sub < (c.min || 0)) msg = `Add ₹${c.min - sub} more to use ${c.c}`;
+    else disc = c.t === "p" ? Math.min(Math.floor((sub * c.v) / 100), c.max || 1e9) : Math.min(c.v, sub);
+  }
+  return { sub, disc, msg, cc, lines, cart };
+}
+
+const otp6 = () => String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const mask = (e) => e.replace(/^(.).*?(@.*)$/, "$1***$2");
+
+async function sendMail(env, to, otp) {
+  if (env.RESEND_API_KEY && env.MAIL_FROM) {
+    const r = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { authorization: "Bearer " + env.RESEND_API_KEY, "content-type": "application/json" },
+      body: JSON.stringify({
+        from: env.MAIL_FROM,
+        to: [to],
+        subject: `Your Jui Naturals OTP: ${otp}`,
+        text: `Your Jui Naturals verification OTP is ${otp}. Valid for 10 minutes.`,
+        html: `<div style="font-family:Arial,sans-serif;padding:16px"><h2 style="color:#24543c">Jui Naturals · Family Care Pantry</h2><p>Your 6-digit verification OTP is:</p><p style="font-size:30px;font-weight:bold;letter-spacing:6px;color:#143222">${otp}</p><p>Valid for 10 minutes. If you did not request this, please ignore this email.</p></div>`
+      }),
+    });
+    return r.ok ? { ok: true } : { err: "Could not send email OTP. Please try again." };
+  }
+  return env.OTP_DEV === "1" ? { ok: true, dev: true } : { err: "Email service (RESEND_API_KEY / MAIL_FROM) is not configured yet." };
+}
+
+/**
+ * Sends OTP via WhatsApp Cloud API (Meta) or custom WHATSAPP_WEBHOOK_URL.
+ * Returns:
+ * - { ok: true, dev?: boolean } if delivered via WhatsApp
+ * - { notRegistered: true } if WhatsApp API reports number is not on WhatsApp (error codes 131026 / 131030 / 1006 / 404)
+ * - { err: string } on hard gateway error
+ */
+async function sendWhatsAppOtp(env, phone, otp) {
+  // Option A: Official Meta WhatsApp Cloud API
+  if (env.WA_TOKEN && env.WA_PHONE_ID) {
+    const tpl = env.WA_OTP_TEMPLATE || "jui_otp";
+    const lang = env.WA_TEMPLATE_LANG || "en_US";
+    const r = await fetch(`https://graph.facebook.com/v20.0/${env.WA_PHONE_ID}/messages`, {
+      method: "POST",
+      headers: { authorization: "Bearer " + env.WA_TOKEN, "content-type": "application/json" },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        to: "91" + phone,
+        type: "template",
+        template: {
+          name: tpl,
+          language: { code: lang },
+          components: [
+            { type: "body", parameters: [{ type: "text", text: otp }] },
+            { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: otp }] }
+          ]
+        }
+      }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.messages?.[0]?.id) return { ok: true };
+    const code = j?.error?.code;
+    const msg = String(j?.error?.message || "").toLowerCase();
+    if ([131026, 131030, 1006, 131051].includes(code) || msg.includes("not registered") || msg.includes("not on whatsapp") || msg.includes("recipient")) {
+      return { notRegistered: true };
+    }
+    return { err: j?.error?.message || "WhatsApp gateway error" };
+  }
+
+  // Option B: Custom WhatsApp Provider Webhook (Interakt, AiSensy, Gupshup, Twilio, WATI)
+  if (env.WHATSAPP_WEBHOOK_URL) {
+    const r = await fetch(env.WHATSAPP_WEBHOOK_URL, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...(env.WHATSAPP_WEBHOOK_KEY ? { authorization: "Bearer " + env.WHATSAPP_WEBHOOK_KEY } : {})
+      },
+      body: JSON.stringify({ phone: "91" + phone, otp, brand: "Jui Naturals" })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 404 || j.notRegistered === true || j.whatsapp === false) return { notRegistered: true };
+    if (r.ok) return { ok: true };
+    return { err: j.error || "WhatsApp provider error" };
+  }
+
+  // Option C: Dev / Preview mode (OTP_DEV=1)
+  if (env.OTP_DEV === "1") {
+    // Allow testing unregistered WhatsApp numbers in dev mode if number ends with 000
+    if (phone.endsWith("000")) return { notRegistered: true };
+    return { ok: true, dev: true };
+  }
+
+  return { notRegistered: true };
+}
+
+async function throttle(env, rq, ph) {
+  const K = env.JUINATURALS, ip = rq.headers.get("cf-connecting-ip") || "x", day = new Date().toISOString().slice(0, 10);
+  const keys = ["osend:" + ph, "oip:" + ip, "oday:" + day], lim = [8, 15, 200], ttl = [3600, 3600, 86400];
+  const n = await Promise.all(keys.map((k) => K.get(k)));
+  for (let i = 0; i < 3; i++) if (+n[i] >= lim[i]) return i === 2 ? "High traffic right now. Please try again later." : "Too many OTP requests. Please try again in an hour.";
+  await Promise.all(keys.map((k, i) => K.put(k, String(+n[i] + 1), { expirationTtl: ttl[i] })));
+  return "";
+}
+
+const CANCELABLE = ["Awaiting payment", "Order placed"];
+
+export default {
+  async fetch(rq, env) {
+    const url = new URL(rq.url), path = url.pathname, m = rq.method;
+    if (!env.JUINATURALS && path.startsWith("/api/")) return R({ error: "KV namespace JUINATURALS not bound" }, 500);
+
+    if (path === "/api/state") {
+      if (m === "GET") return new Response((await env.JUINATURALS.get("state")) || "{}", { headers: J });
+      if (m === "POST") {
+        if (!isAdmin(rq, env)) return R({ error: "Unauthorized" }, 401);
+        if (url.searchParams.has("verify")) return R({ ok: 1 });
+        const b = await rq.text();
+        if (b.length > 60000) return R({ error: "Too large" }, 413);
+        try { JSON.parse(b); } catch { return R({ error: "Bad JSON" }, 400); }
+        await env.JUINATURALS.put("state", b);
+        return R({ ok: 1 });
+      }
+      return R({ error: "Method not allowed" }, 405);
+    }
+
+    if (path === "/api/quote" && m === "POST") {
+      const b = await rq.json().catch(() => ({})), st = JSON.parse((await env.JUINATURALS.get("state")) || "{}"), q = quote(st, b.items, b.code);
+      if (q.err) return R({ ok: false, msg: q.err });
+      return R(q.disc ? { ok: true, disc: q.disc } : { ok: false, msg: q.msg || "Coupon not applicable" });
+    }
+
+    /**
+     * Unified WhatsApp-First OTP Request (with automatic Email Fallback if WhatsApp not registered)
+     * POST /api/otp/request { phone, email? }
+     */
+    if (path === "/api/otp/request" && m === "POST") {
+      const b = await rq.json().catch(() => ({}));
+      const ph = clean(b.phone, 10).replace(/\D/g, "");
+      const providedEmail = clean(b.email, 80).toLowerCase();
+      if (!/^[6-9]\d{9}$/.test(ph)) return R({ error: "Enter a valid 10-digit Indian mobile number" }, 400);
+
+      const t = await throttle(env, rq, ph);
+      if (t) return R({ error: t }, 429);
+
+      const existingAcct = await getAcct(env, ph);
+      const targetEmail = EMAIL.test(providedEmail) ? providedEmail : (existingAcct?.email || "");
+      const otp = otp6();
+
+      // 1. Try WhatsApp OTP first
+      const waRes = await sendWhatsAppOtp(env, ph, otp);
+      if (waRes.ok) {
+        await env.JUINATURALS.put(
+          "otp:" + ph,
+          JSON.stringify({ ch: "whatsapp", em: targetEmail, h: await hmac(sec(env), ph + ":" + otp), n: 0 }),
+          { expirationTtl: 600 }
+        );
+        return R({
+          ok: true,
+          channel: "whatsapp",
+          message: `OTP sent to WhatsApp registered on +91 ${ph}`,
+          ...(waRes.dev ? { devOtp: otp } : {})
+        });
+      }
+
+      // 2. If WhatsApp is NOT registered on this number -> fallback to Email
+      if (waRes.notRegistered) {
+        if (!EMAIL.test(targetEmail)) {
+          return R({
+            ok: false,
+            needEmail: true,
+            warning: "WhatsApp is not registered on this mobile number. Please enter your Email ID to receive your verification OTP."
+          }, 422);
+        }
+
+        const mailRes = await sendMail(env, targetEmail, otp);
+        if (mailRes.err) return R({ error: mailRes.err }, 502);
+
+        await env.JUINATURALS.put(
+          "otp:" + ph,
+          JSON.stringify({ ch: "email", em: targetEmail, h: await hmac(sec(env), ph + ":" + otp), n: 0 }),
+          { expirationTtl: 600 }
+        );
+        return R({
+          ok: true,
+          channel: "email",
+          maskedEmail: mask(targetEmail),
+          warning: `WhatsApp is not registered on +91 ${ph}. Thank you for entering your email — OTP has been sent to ${mask(targetEmail)}.`,
+          ...(mailRes.dev ? { devOtp: otp } : {})
+        });
+      }
+
+      return R({ error: waRes.err || "Could not send OTP right now. Please try again." }, 502);
+    }
+
+    /**
+     * Unified OTP Verification (Logs in existing user OR creates account seamlessly)
+     * POST /api/otp/verify { phone, otp, email? }
+     */
+    if (path === "/api/otp/verify" && m === "POST") {
+      const b = await rq.json().catch(() => ({}));
+      const ph = clean(b.phone, 10).replace(/\D/g, "");
+      const code = clean(b.otp, 6).replace(/\D/g, "");
+      const providedEmail = clean(b.email, 80).toLowerCase();
+
+      if (!/^[6-9]\d{9}$/.test(ph) || !/^\d{6}$/.test(code)) {
+        return R({ error: "Enter your 10-digit mobile number and 6-digit OTP" }, 400);
+      }
+
+      const key = "otp:" + ph;
+      const rec = JSON.parse((await env.JUINATURALS.get(key)) || "null");
+      if (!rec) return R({ error: "OTP expired. Please tap Send OTP again." }, 400);
+      if (rec.n >= 5) {
+        await env.JUINATURALS.delete(key);
+        return R({ error: "Too many wrong attempts. Please request a new OTP." }, 429);
+      }
+      if (!same(rec.h, await hmac(sec(env), ph + ":" + code))) {
+        rec.n++;
+        await env.JUINATURALS.put(key, JSON.stringify(rec), { expirationTtl: 600 });
+        return R({ error: "Incorrect OTP. Please check and try again." }, 401);
+      }
+      await env.JUINATURALS.delete(key);
+
+      let acct = await getAcct(env, ph);
+      const resolvedEmail = EMAIL.test(providedEmail) ? providedEmail : (rec.em || "");
+      let isNew = false;
+
+      if (!acct) {
+        isNew = true;
+        acct = {
+          phone: ph,
+          name: "",
+          email: resolvedEmail,
+          waVerified: rec.ch === "whatsapp",
+          emailOk: rec.ch === "email",
+          addrs: [],
+          created: Date.now()
+        };
+        await putAcct(env, acct);
+      } else {
+        if (!acct.email && resolvedEmail) acct.email = resolvedEmail;
+        if (rec.ch === "whatsapp") acct.waVerified = true;
+        if (rec.ch === "email") acct.emailOk = true;
+        await putAcct(env, acct);
+      }
+
+      return R({
+        ok: true,
+        isNew,
+        channel: rec.ch,
+        token: await mkTok(env, ph),
+        profile: { name: acct.name, email: acct.email, phone: acct.phone, addrs: acct.addrs || [] }
+      });
+    }
+
+    if (path === "/api/order" && m === "POST") {
+      const ph = await who(rq, env);
+      if (!ph) return R({ error: "Please verify your mobile OTP to place an order" }, 401);
+      const acct = await getAcct(env, ph), b = await rq.json().catch(() => null);
+      if (!b || !Array.isArray(b.items) || !b.items.length) return R({ error: "Bad request" }, 400);
+      const ad = acct && (acct.addrs || [])[+b.addr || 0];
+      if (!acct || acct.name.length < 2 || !ad || !/^\d{6}$/.test(ad.pin) || ad.addr.length < 8) {
+        return R({ error: "Please complete your name and delivery address first" }, 400);
+      }
+      const cu = { name: acct.name, phone: ph, email: acct.email || "", addr: ad.addr, pin: ad.pin };
+      const st = JSON.parse((await env.JUINATURALS.get("state")) || "{}");
+      const q = quote(st, b.items, b.code);
+      if (q.err) return R({ error: q.err }, 400);
+      if (b.code && q.msg) return R({ error: q.msg }, 400);
+      const { sub, lines, cart } = q, c = { ...SH, ...(st._ship || {}) };
+      const net = sub - q.disc, ship = net >= c.free ? 0 : c[zone(cu.pin)];
+      const id = "JN" + Date.now().toString(36).toUpperCase().slice(-6) + Math.random().toString(36).slice(2, 4).toUpperCase();
+      const o = { id, cust: cu, items: lines, cart, sub, ship, disc: q.disc, code: q.cc, total: net + ship, paid: false, status: "", history: [], created: Date.now() };
+      push(o, "Awaiting payment");
+      const ix = JSON.parse((await env.JUINATURALS.get("u:" + ph)) || "[]"); ix.push(id);
+      await env.JUINATURALS.put("u:" + ph, JSON.stringify(ix.slice(-300)));
+      if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) { await putOrder(env, o); return R({ mode: "manual", id }); }
+      const r = await fetch("https://api.razorpay.com/v1/orders", {
+        method: "POST",
+        headers: { authorization: "Basic " + btoa(env.RAZORPAY_KEY_ID + ":" + env.RAZORPAY_KEY_SECRET), "content-type": "application/json" },
+        body: JSON.stringify({ amount: o.total * 100, currency: "INR", receipt: id }),
+      });
+      const rz = await r.json().catch(() => ({}));
+      if (!r.ok || !rz.id) return R({ error: "Payment service is unavailable. Please try again or order on WhatsApp." }, 502);
+      o.rzp = rz.id;
+      await putOrder(env, o);
+      await env.JUINATURALS.put("rz:" + rz.id, id);
+      return R({ id, rzp: rz.id, key: env.RAZORPAY_KEY_ID, amount: o.total * 100 });
+    }
+
+    if (path === "/api/verify" && m === "POST") {
+      const b = await rq.json().catch(() => null);
+      const o = b && (await getOrder(env, clean(b.id, 20)));
+      if (!o || !o.rzp || !env.RAZORPAY_KEY_SECRET) return R({ error: "Order not found" }, 404);
+      const exp = await hmac(env.RAZORPAY_KEY_SECRET, o.rzp + "|" + clean(b.pid, 60));
+      if (!same(exp, clean(b.sig, 100))) return R({ error: "Signature mismatch" }, 400);
+      await markPaid(env, o, clean(b.pid, 60));
+      return R({ ok: 1 });
+    }
+
+    if (path === "/api/webhook" && m === "POST") {
+      const raw = await rq.text(), sig = rq.headers.get("x-razorpay-signature") || "";
+      if (!env.RAZORPAY_WEBHOOK_SECRET || !same(await hmac(env.RAZORPAY_WEBHOOK_SECRET, raw), sig)) return R({ error: "bad signature" }, 400);
+      const ev = JSON.parse(raw), pe = ev?.payload?.payment?.entity;
+      if (pe && (ev.event === "payment.captured" || ev.event === "order.paid")) {
+        const id = await env.JUINATURALS.get("rz:" + pe.order_id), o = id && (await getOrder(env, id));
+        if (o) await markPaid(env, o, pe.id);
+      }
+      return R({ ok: 1 });
+    }
+
+    if (path === "/api/me" && m === "GET") {
+      const ph = await who(rq, env); if (!ph) return R({ error: "Please log in" }, 401);
+      const a = await getAcct(env, ph); if (!a) return R({ error: "No account" }, 404);
+      const ix = JSON.parse((await env.JUINATURALS.get("u:" + ph)) || "[]").slice(-200);
+      const cut = Date.now() - 4 * 365 * 864e5;
+      const os = (await Promise.all(ix.map((i) => getOrder(env, i)))).filter((o) => o && o.created > cut).sort((x, y) => y.created - x.created).map(pub);
+      return R({ profile: { name: a.name, email: a.email, phone: a.phone, addrs: a.addrs || [] }, orders: os });
+    }
+
+    if (path === "/api/profile" && m === "POST") {
+      const ph = await who(rq, env); if (!ph) return R({ error: "Please log in" }, 401);
+      const a = await getAcct(env, ph), b = await rq.json().catch(() => ({}));
+      if (!a) return R({ error: "No account" }, 404);
+      a.name = clean(b.name, 60) || a.name;
+      const newEm = clean(b.email, 80).toLowerCase();
+      if (EMAIL.test(newEm)) a.email = newEm;
+      a.addrs = (Array.isArray(b.addrs) ? b.addrs : []).slice(0, 5).map((x) => ({ addr: clean(x.addr, 250), pin: clean(x.pin, 6) })).filter((x) => x.addr);
+      await putAcct(env, a);
+      return R({ ok: 1, profile: { name: a.name, email: a.email, phone: a.phone, addrs: a.addrs } });
+    }
+
+    if (path === "/api/cancel" && m === "POST") {
+      const ph = await who(rq, env); if (!ph) return R({ error: "Please log in" }, 401);
+      const b = await rq.json().catch(() => ({})), o = await getOrder(env, clean(b.id, 20));
+      if (!o || o.cust.phone !== ph) return R({ error: "Order not found" }, 404);
+      if (!CANCELABLE.includes(o.status)) return R({ error: "This order is already packed or shipped. Please WhatsApp us." }, 400);
+      if (o.paid && o.pid) {
+        const r = await fetch(`https://api.razorpay.com/v1/payments/${o.pid}/refund`, {
+          method: "POST",
+          headers: { authorization: "Basic " + btoa(env.RAZORPAY_KEY_ID + ":" + env.RAZORPAY_KEY_SECRET), "content-type": "application/json" },
+          body: JSON.stringify({ amount: o.total * 100, notes: { order: o.id } }),
+        });
+        if (!r.ok) return R({ error: "Refund could not be started. Please WhatsApp us." }, 502);
+      }
+      push(o, "Cancelled", o.paid ? "Refund initiated by customer cancellation" : "Cancelled by customer");
+      await putOrder(env, o);
+      return R({ ok: 1 });
+    }
+
+    if (path === "/api/track" && m === "GET") {
+      const o = await getOrder(env, clean(url.searchParams.get("id"), 20).toUpperCase());
+      if (!o || o.cust.phone !== clean(url.searchParams.get("phone"), 10)) return R({ error: "Order not found. Check the order ID and mobile number." }, 404);
+      return R({ id: o.id, paid: o.paid, status: o.status, items: o.items, ship: o.ship, total: o.total, courier: o.courier, awb: o.awb, url: o.url, history: o.history });
+    }
+
+    if (path === "/api/orders" && m === "GET") {
+      if (!isAdmin(rq, env)) return R({ error: "Unauthorized" }, 401);
+      const { keys } = await env.JUINATURALS.list({ prefix: "order:", limit: 100 });
+      const all = (await Promise.all(keys.map((k) => env.JUINATURALS.get(k.name).then(JSON.parse)))).filter(Boolean);
+      return R(all.sort((a, b) => b.created - a.created).map(({ newAcct, ...x }) => x));
+    }
+
+    if (path === "/api/status" && m === "POST") {
+      if (!isAdmin(rq, env)) return R({ error: "Unauthorized" }, 401);
+      const b = await rq.json().catch(() => null);
+      const o = b && (await getOrder(env, clean(b.id, 20)));
+      if (!o || !STATUS.includes(b.status)) return R({ error: "Bad request" }, 400);
+      o.courier = clean(b.courier, 40); o.awb = clean(b.awb, 40); o.url = /^https?:\/\//.test(b.url || "") ? clean(b.url, 300) : "";
+      push(o, b.status, [o.courier, o.awb].filter(Boolean).join(" "));
+      await putOrder(env, o);
+      return R({ ok: 1 });
+    }
+
+    if (path === "/" || path === "/index.html")
+      return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60" } });
+    return new Response("Not found", { status: 404 });
+  },
+};
