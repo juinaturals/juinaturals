@@ -1,0 +1,13 @@
+{
+  "name": "juinaturals",
+  "main": "worker.js",
+  "compatibility_date": "2025-11-22",
+  "assets": {
+    "directory": ".",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "kv_namespaces": [
+    { "binding": "KV_BINDING", "id": "5656cfd5807844e294e2f4fab131ef3b" }
+  ]
+}
