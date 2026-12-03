@@ -56,6 +56,13 @@ export default {
       return new Response("Not found", { status: 404 });
     }
 
+    // The storefront is a root-level index.html. Map / explicitly so it continues
+    // to load even when the Worker is configured to run before static assets.
+    if (url.pathname === "/") {
+      const indexUrl = new URL("/index.html", url);
+      return env.ASSETS.fetch(new Request(indexUrl, request));
+    }
+
     return env.ASSETS.fetch(request);
   },
 };
