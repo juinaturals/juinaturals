@@ -22,19 +22,12 @@ async function markPaid(env, o, pid) {
   if (o.paid) return;
   o.paid = true; o.pid = pid;
   push(o, "Order placed", "Payment received");
-  await ensureAcct(env, o);
   await putOrder(env, o);
 }
 const clean = (v, n) => String(v ?? "").replace(/[<>]/g, "").trim().slice(0, n);
 
-const enc = new TextEncoder();
-async function pbk(pin, salt) {
-  const k = await crypto.subtle.importKey("raw", enc.encode(pin), "PBKDF2", false, ["deriveBits"]);
-  return hex(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations: 100000 }, k, 256));
-}
 const sec = (env) => env.SESSION_SECRET || "";
 async function mkTok(env, ph) {
-  if (!sec(env)) return undefined;
   const p = ph + "." + (Date.now() + 30 * 864e5);
   return p + "." + (await hmac(sec(env), p));
 }
@@ -45,15 +38,8 @@ async function who(rq, env) {
 }
 const getAcct = async (env, ph) => JSON.parse((await env.JUINATURALS.get("acct:" + ph)) || "null");
 const putAcct = (env, a) => env.JUINATURALS.put("acct:" + a.phone, JSON.stringify(a));
-async function ensureAcct(env, o) {
-  if (!o.newAcct) return;
-  if (!(await getAcct(env, o.cust.phone)))
-    await putAcct(env, { phone: o.cust.phone, name: o.cust.name, email: o.cust.email, addrs: [{ addr: o.cust.addr, pin: o.cust.pin }], ...o.newAcct, created: Date.now() });
-  o.newAcct = null;
-}
-const locked = async (env, ph) => +((await env.JUINATURALS.get("att:" + ph)) || 0) >= 5;
-const failed = async (env, ph) => env.JUINATURALS.put("att:" + ph, String(+((await env.JUINATURALS.get("att:" + ph)) || 0) + 1), { expirationTtl: 900 });
 const pub = (o) => ({ id: o.id, paid: o.paid, status: o.status, items: o.items, cart: o.cart, ship: o.ship, total: o.total, courier: o.courier, awb: o.awb, url: o.url, history: o.history, created: o.created });
+const CANCELABLE = ["Awaiting payment", "Order placed"];
 
 export default {
   async fetch(rq, env) {
@@ -75,10 +61,13 @@ export default {
     }
 
     if (path === "/api/order" && m === "POST") {
-      const b = await rq.json().catch(() => null);
-      if (!b || !Array.isArray(b.items) || !b.items.length || !b.cust) return R({ error: "Bad request" }, 400);
-      const cu = { name: clean(b.cust.name, 60), phone: clean(b.cust.phone, 10), email: clean(b.cust.email, 80), addr: clean(b.cust.addr, 250), pin: clean(b.cust.pin, 6) };
-      if (cu.name.length < 2 || !/^\d{10}$/.test(cu.phone) || cu.addr.length < 8 || !/^\d{6}$/.test(cu.pin)) return R({ error: "Please check your name, mobile, address and pincode" }, 400);
+      const ph = await who(rq, env);
+      if (!ph) return R({ error: "Please log in to place an order" }, 401);
+      const acct = await getAcct(env, ph), b = await rq.json().catch(() => null);
+      if (!b || !Array.isArray(b.items) || !b.items.length) return R({ error: "Bad request" }, 400);
+      const ad = acct && (acct.addrs || [])[+b.addr || 0];
+      if (!acct || acct.name.length < 2 || !ad || !/^\d{6}$/.test(ad.pin) || ad.addr.length < 8) return R({ error: "Please complete your delivery details" }, 400);
+      const cu = { name: acct.name, phone: ph, email: acct.email || "", addr: ad.addr, pin: ad.pin };
       const st = JSON.parse((await env.JUINATURALS.get("state")) || "{}");
       let sub = 0; const lines = [], cart = [];
       for (const it of b.items.slice(0, 40)) {
@@ -93,21 +82,9 @@ export default {
       const id = "JN" + Date.now().toString(36).toUpperCase().slice(-6) + Math.random().toString(36).slice(2, 4).toUpperCase();
       const o = { id, cust: cu, items: lines, cart, sub, ship, total: sub + ship, paid: false, status: "", history: [], created: Date.now() };
       push(o, "Awaiting payment");
-
-      const ph = cu.phone, acct = await getAcct(env, ph), me = await who(rq, env);
-      if (sec(env)) {
-        if (!acct) {
-          const pin = clean(b.pin, 20);
-          if (!/^\d{6}$/.test(pin)) return R({ error: "Please choose a 6-digit PIN for your account" }, 400);
-          const salt = crypto.randomUUID();
-          o.newAcct = { salt, hash: await pbk(pin, salt) }; o.isNew = true;
-        } else if (me === ph && acct.addrs.length < 5 && !acct.addrs.some((x) => x.addr === cu.addr && x.pin === cu.pin)) {
-          acct.addrs.push({ addr: cu.addr, pin: cu.pin }); await putAcct(env, acct);
-        }
-        const ix = JSON.parse((await env.JUINATURALS.get("u:" + ph)) || "[]"); ix.push(id);
-        await env.JUINATURALS.put("u:" + ph, JSON.stringify(ix.slice(-300)));
-      }
-      if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) { await ensureAcct(env, o); await putOrder(env, o); return R({ mode: "manual", id, token: o.isNew ? await mkTok(env, ph) : undefined }); }
+      const ix = JSON.parse((await env.JUINATURALS.get("u:" + ph)) || "[]"); ix.push(id);
+      await env.JUINATURALS.put("u:" + ph, JSON.stringify(ix.slice(-300)));
+      if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) { await putOrder(env, o); return R({ mode: "manual", id }); }
       const r = await fetch("https://api.razorpay.com/v1/orders", {
         method: "POST",
         headers: { authorization: "Basic " + btoa(env.RAZORPAY_KEY_ID + ":" + env.RAZORPAY_KEY_SECRET), "content-type": "application/json" },
@@ -128,7 +105,7 @@ export default {
       const exp = await hmac(env.RAZORPAY_KEY_SECRET, o.rzp + "|" + clean(b.pid, 60));
       if (!same(exp, clean(b.sig, 100))) return R({ error: "Signature mismatch" }, 400);
       await markPaid(env, o, clean(b.pid, 60));
-      return R({ ok: 1, token: o.isNew && (await getAcct(env, o.cust.phone)) ? await mkTok(env, o.cust.phone) : undefined });
+      return R({ ok: 1 });
     }
 
     if (path === "/api/webhook" && m === "POST") {
@@ -143,17 +120,33 @@ export default {
     }
 
 
-    if (path === "/api/login" && m === "POST") {
-      const b = await rq.json().catch(() => ({})), ph = clean(b.phone, 10), a = await getAcct(env, ph);
-      if (await locked(env, ph)) return R({ error: "Too many tries. Please wait 15 minutes." }, 429);
-      if (!a || (await pbk(clean(b.pin, 20), a.salt)) !== a.hash) { await failed(env, ph); return R({ error: "Wrong mobile number or PIN" }, 401); }
-      return R({ token: await mkTok(env, ph) });
+    if (path === "/api/otp/send" && m === "POST") {
+      if (!sec(env)) return R({ error: "Server not configured (SESSION_SECRET)" }, 500);
+      const b = await rq.json().catch(() => ({})), ph = clean(b.phone, 10), K = env.JUINATURALS;
+      if (!/^[6-9]\d{9}$/.test(ph)) return R({ error: "Enter a valid 10-digit mobile number" }, 400);
+      const n = +((await K.get("osend:" + ph)) || 0);
+      if (n >= 5) return R({ error: "Too many OTP requests. Please try again in an hour." }, 429);
+      const otp = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+      if (env.MSG91_AUTHKEY && env.MSG91_TEMPLATE_ID) {
+        const r = await fetch(`https://control.msg91.com/api/v5/otp?template_id=${env.MSG91_TEMPLATE_ID}&mobile=91${ph}&authkey=${env.MSG91_AUTHKEY}&otp=${otp}`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || j.type !== "success") return R({ error: "Could not send SMS. Please try again." }, 502);
+      } else if (env.OTP_DEV !== "1") return R({ error: "SMS service is not set up yet" }, 503);
+      await K.put("osend:" + ph, String(n + 1), { expirationTtl: 3600 });
+      await K.put("otp:" + ph, JSON.stringify({ h: await hmac(sec(env), ph + ":" + otp), n: 0 }), { expirationTtl: 300 });
+      return R(env.MSG91_AUTHKEY ? { ok: 1 } : { ok: 1, devOtp: otp });
     }
-    if (path === "/api/reset" && m === "POST") {
-      const b = await rq.json().catch(() => ({})), ph = clean(b.phone, 10), a = await getAcct(env, ph), o = await getOrder(env, clean(b.id, 20).toUpperCase());
-      if (await locked(env, ph)) return R({ error: "Too many tries. Please wait 15 minutes." }, 429);
-      if (!a || !o || o.cust.phone !== ph || !/^\d{6}$/.test(clean(b.pin, 20))) { await failed(env, ph); return R({ error: "Details do not match. Check your mobile, order ID and use a 6-digit PIN." }, 400); }
-      a.salt = crypto.randomUUID(); a.hash = await pbk(clean(b.pin, 20), a.salt); await putAcct(env, a);
+    if (path === "/api/otp/verify" && m === "POST") {
+      const b = await rq.json().catch(() => ({})), ph = clean(b.phone, 10), K = env.JUINATURALS;
+      const rec = JSON.parse((await K.get("otp:" + ph)) || "null");
+      if (!rec) return R({ error: "OTP expired. Please request a new one." }, 400);
+      if (rec.n >= 5) { await K.delete("otp:" + ph); return R({ error: "Too many wrong tries. Request a new OTP." }, 429); }
+      if (!same(rec.h, await hmac(sec(env), ph + ":" + clean(b.otp, 6)))) {
+        rec.n++; await K.put("otp:" + ph, JSON.stringify(rec), { expirationTtl: 300 });
+        return R({ error: "Wrong OTP. Please check and try again." }, 401);
+      }
+      await K.delete("otp:" + ph);
+      if (!(await getAcct(env, ph))) await putAcct(env, { phone: ph, name: "", email: "", addrs: [], created: Date.now() });
       return R({ token: await mkTok(env, ph) });
     }
     if (path === "/api/me" && m === "GET") {
@@ -162,7 +155,7 @@ export default {
       const ix = JSON.parse((await env.JUINATURALS.get("u:" + ph)) || "[]").slice(-200);
       const cut = Date.now() - 4 * 365 * 864e5;
       const os = (await Promise.all(ix.map((i) => getOrder(env, i)))).filter((o) => o && o.created > cut).sort((x, y) => y.created - x.created).map(pub);
-      return R({ profile: { name: a.name, email: a.email, phone: a.phone, addrs: a.addrs }, orders: os });
+      return R({ profile: { name: a.name, email: a.email, phone: a.phone, addrs: a.addrs || [] }, orders: os });
     }
     if (path === "/api/profile" && m === "POST") {
       const ph = await who(rq, env); if (!ph) return R({ error: "Please log in" }, 401);
@@ -171,6 +164,23 @@ export default {
       a.name = clean(b.name, 60) || a.name; a.email = clean(b.email, 80);
       a.addrs = (Array.isArray(b.addrs) ? b.addrs : []).slice(0, 5).map((x) => ({ addr: clean(x.addr, 250), pin: clean(x.pin, 6) })).filter((x) => x.addr);
       await putAcct(env, a); return R({ ok: 1 });
+    }
+    if (path === "/api/cancel" && m === "POST") {
+      const ph = await who(rq, env); if (!ph) return R({ error: "Please log in" }, 401);
+      const b = await rq.json().catch(() => ({})), o = await getOrder(env, clean(b.id, 20));
+      if (!o || o.cust.phone !== ph) return R({ error: "Order not found" }, 404);
+      if (!CANCELABLE.includes(o.status)) return R({ error: "This order is already packed or shipped. Please WhatsApp us." }, 400);
+      if (o.paid && o.pid) {
+        const r = await fetch(`https://api.razorpay.com/v1/payments/${o.pid}/refund`, {
+          method: "POST",
+          headers: { authorization: "Basic " + btoa(env.RAZORPAY_KEY_ID + ":" + env.RAZORPAY_KEY_SECRET), "content-type": "application/json" },
+          body: JSON.stringify({ amount: o.total * 100, notes: { order: o.id } }),
+        });
+        if (!r.ok) return R({ error: "Refund could not be started. Please WhatsApp us." }, 502);
+      }
+      push(o, "Cancelled", o.paid ? "Refund initiated by customer cancellation" : "Cancelled by customer");
+      await putOrder(env, o);
+      return R({ ok: 1 });
     }
 
     if (path === "/api/track" && m === "GET") {
