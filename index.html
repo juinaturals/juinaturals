@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Jui Naturals · Pure. Simple. Dried with care. (Pune)</title>
+<style>
+:root{--g:#24543c;--gd:#143222;--cream:#fff8ea;--gold:#f2b93b;--ink:#1b2620}
+*{box-sizing:border-box;margin:0;padding:0}html{scroll-behavior:smooth}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--cream);color:var(--ink)}
+button{font:inherit;cursor:pointer;border:0}
+.btn{background:var(--gold);color:#2e3a10;font-weight:800;padding:.7rem 1.2rem;border-radius:99px}
+.btn.o{background:transparent;color:#fff;border:2px solid #ffffff88}
+header{position:sticky;top:0;z-index:20;background:var(--gd);color:#fff;display:flex;align-items:center;gap:.8rem;padding:.7rem 1rem}
+header b{font:800 1.3rem Georgia,serif;flex:1}header a{color:#fff;text-decoration:none;font-size:.85rem}
+.hero{position:relative;overflow:hidden;color:#fff;text-align:center;padding:4.5rem 1rem 5rem;background:radial-gradient(circle at 20% 20%,#3f8a3a,transparent 45%),radial-gradient(circle at 85% 70%,#b0164f66,transparent 40%),linear-gradient(160deg,#143222,#24543c)}
+.hero h1{font:800 clamp(2.3rem,8vw,4.6rem) Georgia,serif}.hero p{margin:.7rem auto 1.4rem;max-width:34rem;opacity:.9}
+.fl{position:absolute;font-size:2.6rem;opacity:.35;animation:fl 7s ease-in-out infinite}@keyframes fl{50%{transform:translateY(-18px) rotate(8deg)}}
+.rib{background:var(--gold);color:#2e3a10;font-weight:800;overflow:hidden;white-space:nowrap}.rib div{display:inline-block;padding:.5rem 0;animation:mq 40s linear infinite}@keyframes mq{to{transform:translateX(-50%)}}
+section{max-width:1150px;margin:auto;padding:2.2rem 1rem}h2{font:800 1.8rem Georgia,serif;margin-bottom:.3rem}.sub{opacity:.7;margin-bottom:1rem}
+.bar{display:flex;gap:.5rem;flex-wrap:wrap;margin:1rem 0}.bar input{flex:1;min-width:150px;padding:.6rem 1rem;border-radius:99px;border:2px solid #ddd}
+.chip{padding:.45rem .9rem;border-radius:99px;background:#fff;border:2px solid #e2dcc8;font-weight:700}.chip.on{background:var(--g);color:#fff;border-color:var(--g)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:1rem}
+.card{border-radius:18px;overflow:hidden;background:#fff;box-shadow:0 8px 24px #0001;display:flex;flex-direction:column}
+.art{position:relative;height:150px;display:grid;place-items:center;font-size:4.2rem;background-image:radial-gradient(#ffffff22 2px,transparent 2px),linear-gradient(135deg,var(--a),var(--b));background-size:18px 18px,auto}
+.art span.i{filter:drop-shadow(0 6px 8px #0006);transition:.3s}.card:hover .art span.i{transform:scale(1.15) rotate(-6deg)}
+.art svg{width:74px;filter:drop-shadow(0 6px 8px #0006)}
+.tag{position:absolute;top:10px;left:10px;font:800 .7rem system-ui;padding:.25rem .6rem;border-radius:99px;background:#fff;color:#0a7a32}.tag.n{color:#8a2c38}
+.cb{padding:.8rem;display:flex;flex-direction:column;gap:.45rem;flex:1}.cb h3{font-size:1rem}.cb small{opacity:.65}
+.row{display:flex;gap:.4rem;align-items:center;margin-top:auto}.row select{flex:1;padding:.45rem;border-radius:10px;border:1px solid #ccc}.row .btn{padding:.5rem .9rem}
+.card.off .art{filter:saturate(.45)}.card.off .btn{background:#e8e3d3;color:#555}
+.rg{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:1rem}
+.rc{background:#fff;border-radius:18px;padding:1.1rem;border-left:8px solid var(--g);box-shadow:0 8px 24px #0001}.rc h3{margin:.2rem 0}.rc p{font-size:.9rem;margin:.4rem 0;line-height:1.45}.rc .t{font-size:.75rem;font-weight:800;color:var(--g)}
+.pl{display:inline-block;background:#e2efe8;border-radius:99px;padding:.25rem .7rem;margin:.15rem;font-size:.8rem;font-weight:700;border:0}
+.dr{position:fixed;top:0;right:0;bottom:0;width:min(390px,100%);background:#fff;z-index:40;transform:translateX(100%);transition:.3s;padding:1.2rem;overflow:auto;box-shadow:-10px 0 30px #0004}.dr.on{transform:none}
+.ci{display:flex;justify-content:space-between;gap:.5rem;padding:.55rem 0;border-bottom:1px solid #eee;font-size:.9rem}
+.md{position:fixed;inset:0;background:#000a;z-index:50;display:none;place-items:center;padding:1rem}.md.on{display:grid}.mb{background:#fff;border-radius:18px;padding:1.2rem;width:min(760px,100%);max-height:90vh;overflow:auto}
+.mb input[type=text],.mb input[type=password],.mb input[type=number],textarea{padding:.5rem;border:1px solid #ccc;border-radius:8px;width:100%}
+.ar{display:flex;align-items:center;gap:.6rem;padding:.4rem 0;border-bottom:1px solid #eee;font-size:.88rem}.ar span{flex:1}.ar input[type=number]{width:80px}
+footer{background:var(--gd);color:#fff;text-align:center;padding:2rem 1rem;font-size:.85rem;line-height:1.7}footer a{color:var(--gold)}
+.wa{position:fixed;right:14px;bottom:14px;z-index:30;background:#25d366;color:#fff;padding:.8rem 1.1rem;border-radius:99px;font-weight:800;text-decoration:none;box-shadow:0 6px 18px #0005}
+#bn{background:#fff3cd;padding:.5rem 1rem;text-align:center;font-size:.8rem;display:none}
+</style></head><body>
+<div id="bn"></div>
+<header><b>🌼 Jui Naturals</b><a href="#shop">Shop</a><a href="#recipes">Recipes</a><button class="btn" onclick="cart(1)">🛒 <span id="cc">0</span></button><button class="btn o" onclick="adm()">Admin</button></header>
+<div class="hero"><span class="fl" style="left:6%;top:18%">🌿</span><span class="fl" style="right:8%;top:14%;animation-delay:1s">🍅</span><span class="fl" style="left:14%;bottom:12%;animation-delay:2s">🥭</span><span class="fl" style="right:15%;bottom:16%;animation-delay:3s">🧅</span><span class="fl" style="left:48%;top:6%;animation-delay:4s">🌺</span>
+<h1>Pure. Simple.<br>Dried with care.</h1><p>Small-batch powders, flakes, chips, teas &amp; mixes from Pune. Order what is fresh today, straight on WhatsApp.</p>
+<a href="#shop"><button class="btn">Shop fresh batches</button></a> <a href="#recipes"><button class="btn o">Get recipes</button></a></div>
+<div class="rib"><div id="mq"></div></div>
+<section id="shop"><h2>Shop</h2><p class="sub">Green tag = available to order now. Others are coming soon: tap “Ask” to be told first.</p>
+<div class="bar"><input id="q" type="text" placeholder="Search products…" oninput="ren()"><span id="cats"></span></div><div class="grid" id="gr"></div></section>
+<section id="recipes"><h2>Recipes</h2><p class="sub">Simple ideas using our powders. Tap a product chip to order it.</p><div class="rg" id="rg"></div></section>
+<footer><b style="font:800 1.4rem Georgia,serif">Jui Naturals</b><br>3002, Tower 6, Earth 1 by VTP Luxe, Maan Road, Mahalunge, Pune - 411045<br>WhatsApp <a href="https://wa.me/919404809787">9404809787</a> · FSSAI Lic. No. <b>[add 14-digit number]</b><br>Single-ingredient foods unless stated. Not for medicinal use.</footer>
+<a class="wa" href="https://wa.me/919404809787?text=Hi%20Jui%20Naturals" target="_blank">💬 WhatsApp</a>
+<div class="dr" id="dr"><button class="btn" onclick="cart(0)">Close ✕</button><h2 style="margin-top:1rem">Your order</h2><div id="ci"></div><p id="tt" style="font-weight:800;margin:.8rem 0"></p><textarea id="nt" rows="3" placeholder="Name, delivery address & notes"></textarea><button class="btn" style="width:100%;margin-top:.6rem;background:#25d366;color:#fff" onclick="send()">Send order on WhatsApp</button><p style="font-size:.75rem;margin-top:.5rem;opacity:.7">Payment by UPI after we confirm stock and delivery charges.</p></div>
+<div class="md" id="md"><div class="mb" id="mb"></div></div>
+<script>
+const WA="919404809787",CATS={Leaf:"🌿 Leaf Powders",Veg:"🥕 Veg Powders",Flakes:"🧅 Flakes & Chips",Fruit:"🥭 Fruit",Spice:"🌶️ Spices & Herbs",Tea:"🍵 Teas & Flowers",Mix:"🥣 Mixes"};
+const BEET='<svg viewBox="0 0 64 64"><path d="M32 61C27 52 13 50 13 35c0-10 8-15 19-15s19 5 19 15c0 15-14 17-19 26z" fill="#8E1B4A"/><path d="M32 20c-2-8-8-12-13-14M32 20V4M32 20c2-8 8-12 13-14" stroke="#4a9a35" stroke-width="3.5" fill="none" stroke-linecap="round"/></svg>';
+// key|name|icon|cat|hue|price per 100 g (₹)
+const P=`moringa|Moringa (Drumstick) Leaf Powder|🌿|Leaf|105|149
+curry|Curry Leaf Powder|🍃|Leaf|120|139
+mint|Mint (Pudina) Powder|🌱|Leaf|140|149
+coriander|Coriander Leaf Powder|🌿|Leaf|95|139
+tulsi|Tulsi Leaf Powder|☘️|Leaf|130|149
+spinach|Spinach (Palak) Powder|🥬|Leaf|115|149
+methi|Kasuri Methi (Fenugreek Leaves)|🌾|Leaf|85|129
+beetroot|Beetroot Powder|B|Veg|335|169
+tomato|Tomato Powder|🍅|Veg|8|169
+carrot|Carrot Powder|🥕|Veg|28|149
+pumpkin|Pumpkin Powder|🎃|Veg|32|149
+onionp|Onion Powder|🧅|Veg|300|139
+garlicp|Garlic Powder|🧄|Veg|40|179
+ginger|Ginger (Sunth) Powder|🫚|Veg|38|199
+rawbanana|Raw Banana Powder|🍌|Veg|52|149
+onion|Dehydrated Onion Flakes|🧅|Flakes|35|129
+garlic|Garlic Flakes|🧄|Flakes|45|169
+okra|Okra (Bhindi) Chips|🥒|Flakes|100|169
+sweetpotato|Sweet Potato Chips|🍠|Flakes|22|149
+bananac|Banana Chips|🍌|Flakes|50|139
+carrotc|Carrot Chips|🥕|Flakes|28|139
+beetc|Beetroot Chips|B|Flakes|340|149
+mushroom|Dried Mushroom Slices|🍄|Flakes|25|249
+peas|Dried Green Peas|🫛|Flakes|110|129
+amchur|Amchur (Raw Mango) Powder|🥭|Fruit|62|169
+mango|Ripe Mango Powder|🥭|Fruit|45|229
+mangoslice|Dried Mango Slices|🥭|Fruit|40|249
+apple|Apple Chips|🍎|Fruit|5|229
+pineapple|Pineapple Rings|🍍|Fruit|50|249
+amla|Amla Powder|🍏|Fruit|85|169
+lemon|Lemon Powder|🍋|Fruit|55|229
+jamun|Jamun Powder|🫐|Fruit|275|249
+kokum|Kokum Slices|🍒|Fruit|345|249
+chilli|Red Chilli Flakes|🌶️|Spice|2|179
+lemongrass|Lemongrass (Dried)|🌾|Spice|80|149
+hibiscus|Hibiscus Petals Tea|🌺|Tea|345|199
+butterfly|Butterfly Pea Flower Tea|🌸|Tea|235|249
+rose|Rose Petals|🌹|Tea|350|199
+tulsitea|Tulsi-Ginger Tea Blend|🍵|Tea|105|199
+moringatea|Moringa Tea|🍵|Tea|110|199
+smoothie|Green Smoothie Mix|🥤|Mix|120|249
+tsoup|Tomato Soup Mix|🍲|Mix|10|199
+vsoup|Instant Veg Soup Mix|🥣|Mix|35|199
+podi|Curry Leaf Podi Mix|🫙|Mix|30|179
+trek|Trekking Meal Pouch|🎒|Mix|200|299`.split("\n").map(l=>{const[k,n,i,c,h,p]=l.split("|");return{k,n,i,c,h:+h,p:+p}});
+const R=[["Moringa Paratha","30 min","moringa","2 cups atta, 2 tsp moringa powder, salt, ajwain, water, oil","Mix everything into a soft dough, rest 10 min, roll and cook on a hot tawa with a little oil."],
+["Beetroot Raita","5 min","beetroot","1 cup curd, 1 tsp beetroot powder, roasted cumin, salt","Whisk curd smooth, stir in the powder and seasoning. Chill and serve pink."],
+["Beetroot Idli","25 min","beetroot","2 cups idli batter, 2 tsp beetroot powder","Stir the powder into the batter, steam in idli moulds for 10–12 min."],
+["Tomato Rasam","20 min","tomato,curry","2 tsp tomato powder, 1 tsp rasam spice, curry leaves, tamarind, mustard, ghee","Simmer powder with water, tamarind and spice for 8 min, then add a ghee tadka with mustard and curry leaves."],
+["Quick Tomato Soup","10 min","tsoup,tomato","3 tbsp tomato powder, 2 cups hot water, pepper, butter, salt","Whisk powder into hot water, simmer 3 min, finish with butter and pepper."],
+["Green Smoothie","5 min","moringa,spinach,mango","1 banana, 1 tsp moringa powder, ½ tsp spinach powder, 1 cup milk, honey","Blend until smooth and drink fresh."],
+["Curry Leaf Podi Rice","10 min","curry,podi","1 cup hot rice, 2 tsp curry leaf powder, 1 tsp ghee, salt","Mix powder and ghee into hot rice. Serve with papad."],
+["Pudina Chaas","5 min","mint","1 cup buttermilk, 1 tsp mint powder, roasted cumin, black salt","Shake everything with ice and serve chilled."],
+["Onion Flake Fried Rice","15 min","onion,garlic","2 tbsp onion flakes, 1 tsp garlic flakes, cooked rice, veggies, soy sauce","Soak flakes 5 min, stir-fry with veggies, add rice and sauce."],
+["Hibiscus Iced Tea","10 min","hibiscus,lemon","1 tbsp hibiscus petals, 2 cups hot water, honey, lemon, ice","Steep 8 min, strain, sweeten, add lemon and ice."],
+["Butterfly Pea Lemonade","8 min","butterfly,lemon","1 tsp pea flowers, hot water, lemon juice, sugar, ice","Steep, cool, pour over lemon and watch it turn purple."],
+["Amchur Aloo Fry","20 min","amchur,chilli","3 potatoes, ½ tsp amchur, ½ tsp chilli flakes, cumin, salt","Pan-fry boiled potato cubes with cumin and spices, finish with amchur."]];
+const D=Object.fromEntries(P.map(p=>[p.k,{a:["moringa","beetroot","tomato","onion"].includes(p.k),p:p.p}]));
+let S=structuredClone(D),cat="all",CT=JSON.parse(localStorage.getItem("jn_cart")||"[]"),PIN=null,remote=false;
+const $=id=>document.getElementById(id),pr=(p,s)=>s==50?Math.round(p*.55/5)*5:s==250?Math.round(p*2.2/10)*10:p;
+async function load(){try{const r=await fetch("/api/state",{cache:"no-store"});if(!r.ok)throw 0;remote=true;const j=await r.json();for(const k in j)if(S[k])Object.assign(S[k],j[k])}catch(e){const l=JSON.parse(localStorage.getItem("jn_state")||"{}");for(const k in l)if(S[k])Object.assign(S[k],l[k]);if(location.hostname&&!remote){$("bn").style.display="block";$("bn").textContent="Preview mode: deploy the /functions folder on Cloudflare so availability updates for everyone."}}ren();rr()}
+const art=p=>`<div class="art" style="--a:hsl(${p.h} 70% 38%);--b:hsl(${(p.h+30)%360} 70% 22%)"><span class="tag ${S[p.k].a?"":"n"}">${S[p.k].a?"● Available":"Coming soon"}</span>${p.i=="B"?BEET:`<span class="i">${p.i}</span>`}</div>`;
+function ren(){const q=$("q").value.toLowerCase();$("cats").innerHTML=[["all","All"],...Object.entries(CATS)].map(([k,v])=>`<button class="chip ${cat==k?"on":""}" onclick="cat='${k}';ren()">${v}</button>`).join("");
+$("mq").innerHTML=(P.map(p=>(p.i=="B"?"🟣":p.i)+" "+p.n).join(" &nbsp;·&nbsp; ")+" &nbsp;·&nbsp; ").repeat(2);
+$("gr").innerHTML=P.filter(p=>(cat=="all"||p.c==cat)&&p.n.toLowerCase().includes(q)).sort((a,b)=>S[b.k].a-S[a.k].a).map(p=>{const s=S[p.k];return`<div class="card ${s.a?"":"off"}">${art(p)}<div class="cb"><h3>${p.n}</h3><small>From ₹${pr(s.p,50)} · 100 g ₹${s.p}</small>${s.a?`<div class="row"><select id="z${p.k}"><option value="50">50 g · ₹${pr(s.p,50)}</option><option value="100" selected>100 g · ₹${s.p}</option><option value="250">250 g · ₹${pr(s.p,250)}</option></select><button class="btn" onclick="add('${p.k}')">Add</button></div>`:`<div class="row"><a class="btn" style="text-decoration:none;flex:1;text-align:center" target="_blank" href="https://wa.me/${WA}?text=${encodeURIComponent("Hi! Please tell me when "+p.n+" is available.")}">Ask on WhatsApp</a></div>`}</div></div>`}).join("")||"<p>Nothing found.</p>"}
+function rr(){const m=Object.fromEntries(P.map(p=>[p.k,p]));$("rg").innerHTML=R.map(r=>`<div class="rc"><div class="t">⏱ ${r[1]}</div><h3>${r[0]}</h3><p><b>You need:</b> ${r[3]}</p><p>${r[4]}</p>${r[2].split(",").map(k=>`<button class="pl" onclick="${S[k].a?`add('${k}',100)`:`ask('${k}')`}">${m[k].i=="B"?"🟣":m[k].i} ${m[k].n} ${S[k].a?"+ add":"(soon)"}</button>`).join("")}</div>`).join("")}
+function ask(k){const p=P.find(x=>x.k==k);open(`https://wa.me/${WA}?text=${encodeURIComponent("Hi! Please tell me when "+p.n+" is available.")}`)}
+function add(k,z){z=z||+$("z"+k).value;const f=CT.find(c=>c.k==k&&c.z==z);f?f.q++:CT.push({k,z,q:1});sv();cart(1)}
+function sv(){localStorage.setItem("jn_cart",JSON.stringify(CT));$("cc").textContent=CT.reduce((a,c)=>a+c.q,0);let t=0;$("ci").innerHTML=CT.map((c,i)=>{const p=P.find(x=>x.k==c.k),a=pr(S[c.k].p,c.z)*c.q;t+=a;return`<div class="ci"><span>${p.n} ${c.z} g × ${c.q}</span><span>₹${a} <button class="pl" onclick="CT.splice(${i},1);sv()">✕</button></span></div>`}).join("")||"<p>Cart is empty.</p>";$("tt").textContent=t?"Total ₹"+t+" (delivery extra)":""}
+function cart(o){$("dr").classList.toggle("on",!!o)}
+function send(){if(!CT.length)return;let t=0,m="Hi Jui Naturals! I'd like to order:\n"+CT.map(c=>{const p=P.find(x=>x.k==c.k),a=pr(S[c.k].p,c.z)*c.q;t+=a;return`• ${p.n} ${c.z} g × ${c.q} = ₹${a}`}).join("\n")+`\nTotal ₹${t}\n`+$("nt").value;open(`https://wa.me/${WA}?text=${encodeURIComponent(m)}`)}
+function adm(){const mb=$("mb");$("md").classList.add("on");if(PIN===null){mb.innerHTML='<h2>Admin</h2><p class="sub">Enter your admin PIN.</p><input id="pn" type="password" inputmode="numeric" placeholder="PIN"><p id="pe" style="color:#b00"></p><button class="btn" onclick="login()">Unlock</button> <button class="btn o" style="color:#333;border-color:#999" onclick="cl()">Close</button>';return}panel()}
+const cl=()=>$("md").classList.remove("on");
+async function login(){const p=$("pn").value;try{const r=await fetch("/api/state?verify=1",{method:"POST",headers:{"x-admin-pin":p},body:"{}"});if(r.status==401){$("pe").textContent="Wrong PIN";return}if(!r.ok)throw 0;PIN=p;remote=true}catch(e){if(p!="7482"){$("pe").textContent="Wrong PIN (preview mode PIN is 7482)";return}PIN=p;remote=false}panel()}
+function panel(){let h=`<h2>Availability &amp; prices</h2><p class="sub">${remote?"Saved to Cloudflare: changes show for every visitor.":"Preview mode: saved on this device only."}</p><button class="btn" onclick="all_(1)">Mark all available</button> <button class="btn o" style="color:#333;border-color:#999" onclick="all_(0)">Mark all not available</button>`;
+for(const [c,n] of Object.entries(CATS)){h+=`<h3 style="margin-top:1rem">${n}</h3>`+P.filter(p=>p.c==c).map(p=>`<div class="ar"><span>${p.i=="B"?"🟣":p.i} ${p.n}</span>₹<input type="number" min="0" value="${S[p.k].p}" onchange="S['${p.k}'].p=+this.value"><label><input type="checkbox" ${S[p.k].a?"checked":""} onchange="S['${p.k}'].a=this.checked"> Available</label></div>`).join("")}
+h+=`<p style="margin-top:1rem"><button class="btn" onclick="save()">Save changes</button> <button class="btn o" style="color:#333;border-color:#999" onclick="cl()">Close</button> <span id="sm"></span></p>`;$("mb").innerHTML=h}
+function all_(v){P.forEach(p=>S[p.k].a=!!v);panel()}
+async function save(){localStorage.setItem("jn_state",JSON.stringify(S));try{if(remote){const r=await fetch("/api/state",{method:"POST",headers:{"x-admin-pin":PIN,"content-type":"application/json"},body:JSON.stringify(S)});if(!r.ok)throw 0}$("sm").textContent="Saved ✓"}catch(e){$("sm").textContent="Could not save to Cloudflare"}ren();rr()}
+sv();load();
+</script></body></html>
