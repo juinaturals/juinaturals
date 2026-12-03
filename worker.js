@@ -8,12 +8,12 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/state") {
-      if (!env.KV_BINDING) {
-        return new Response("KV binding not configured", { status: 500 });
+      if (!env.JUINATURALS) {
+        return new Response("KV not bound", { status: 500 });
       }
 
       if (request.method === "GET") {
-        const state = (await env.KV_BINDING.get("state")) || "{}";
+        const state = (await env.JUINATURALS.get("state")) || "{}";
         return new Response(state, { headers: JSON_HEADERS });
       }
 
@@ -37,7 +37,7 @@ export default {
           return new Response("Bad JSON", { status: 400 });
         }
 
-        await env.KV_BINDING.put("state", body);
+        await env.JUINATURALS.put("state", body);
         return new Response("ok");
       }
 
