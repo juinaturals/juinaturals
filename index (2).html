@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Jui Naturals · Pure. Simple. Dried with care. (Pune)</title>
+<style>
+:root{--g:#24543c;--gd:#143222;--cream:#fff8ea;--gold:#f2b93b;--ink:#1b2620}
+*{box-sizing:border-box;margin:0;padding:0}html{scroll-behavior:smooth}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--cream);color:var(--ink)}
+button{font:inherit;cursor:pointer;border:0}
+.btn{background:var(--gold);color:#2e3a10;font-weight:800;padding:.7rem 1.2rem;border-radius:99px}
+.btn.o{background:transparent;color:#fff;border:2px solid #ffffff88}
+header{position:sticky;top:0;z-index:20;background:var(--gd);color:#fff;display:flex;align-items:center;gap:.8rem;padding:.7rem 1rem}
+header b{font:800 1.3rem Georgia,serif;flex:1}header a{color:#fff;text-decoration:none;font-size:.85rem}
+.hero{position:relative;overflow:hidden;color:#fff;text-align:center;padding:4.5rem 1rem 5rem;background:radial-gradient(circle at 20% 20%,#3f8a3a,transparent 45%),radial-gradient(circle at 85% 70%,#b0164f66,transparent 40%),linear-gradient(160deg,#143222,#24543c)}
+.hero h1{font:800 clamp(2.3rem,8vw,4.6rem) Georgia,serif}.hero p{margin:.7rem auto 1.4rem;max-width:34rem;opacity:.9}
+.fl{position:absolute;font-size:2.6rem;opacity:.35;animation:fl 7s ease-in-out infinite}@keyframes fl{50%{transform:translateY(-18px) rotate(8deg)}}
+.rib{background:var(--gold);color:#2e3a10;font-weight:800;overflow:hidden;white-space:nowrap}.rib div{display:inline-block;padding:.5rem 0;animation:mq 40s linear infinite}@keyframes mq{to{transform:translateX(-50%)}}
+section{max-width:1150px;margin:auto;padding:2.2rem 1rem}h2{font:800 1.8rem Georgia,serif;margin-bottom:.3rem}.sub{opacity:.7;margin-bottom:1rem}
+.bar{display:flex;gap:.5rem;flex-wrap:wrap;margin:1rem 0}.bar input{flex:1;min-width:150px;padding:.6rem 1rem;border-radius:99px;border:2px solid #ddd}
+.chip{padding:.45rem .9rem;border-radius:99px;background:#fff;border:2px solid #e2dcc8;font-weight:700}.chip.on{background:var(--g);color:#fff;border-color:var(--g)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:1rem}
+.card{border-radius:18px;overflow:hidden;background:#fff;box-shadow:0 8px 24px #0001;display:flex;flex-direction:column}
+.art{position:relative;height:150px;display:grid;place-items:center;font-size:4.2rem;background-image:radial-gradient(#ffffff22 2px,transparent 2px),linear-gradient(135deg,var(--a),var(--b));background-size:18px 18px,auto}
+.art span.i{filter:drop-shadow(0 6px 8px #0006);transition:.3s}.card:hover .art span.i{transform:scale(1.15) rotate(-6deg)}
+.art svg{width:74px;filter:drop-shadow(0 6px 8px #0006)}
+.tag{position:absolute;top:10px;left:10px;font:800 .7rem system-ui;padding:.25rem .6rem;border-radius:99px;background:#fff;color:#0a7a32}.tag.n{color:#8a2c38}
+.cb{padding:.8rem;display:flex;flex-direction:column;gap:.45rem;flex:1}.cb h3{font-size:1rem}.cb small{opacity:.65}
+.row{display:flex;gap:.4rem;align-items:center;margin-top:auto}.row select{flex:1;padding:.45rem;border-radius:10px;border:1px solid #ccc}.row .btn{padding:.5rem .9rem}
+.card.off .art{filter:saturate(.45)}.card.off .btn{background:#e8e3d3;color:#555}
+.rg{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:1rem}
+.rc{background:#fff;border-radius:18px;padding:1.1rem;border-left:8px solid var(--g);box-shadow:0 8px 24px #0001}.rc h3{margin:.2rem 0}.rc p{font-size:.9rem;margin:.4rem 0;line-height:1.45}.rc .t{font-size:.75rem;font-weight:800;color:var(--g)}
+.pl{display:inline-block;background:#e2efe8;border-radius:99px;padding:.25rem .7rem;margin:.15rem;font-size:.8rem;font-weight:700;border:0}
+.dr{position:fixed;top:0;right:0;bottom:0;width:min(390px,100%);background:#fff;z-index:40;transform:translateX(100%);transition:.3s;padding:1.2rem;overflow:auto;box-shadow:-10px 0 30px #0004}.dr.on{transform:none}
+.ci{display:flex;justify-content:space-between;gap:.5rem;padding:.55rem 0;border-bottom:1px solid #eee;font-size:.9rem}
+.md{position:fixed;inset:0;background:#000a;z-index:50;display:none;place-items:center;padding:1rem}.md.on{display:grid}.mb{background:#fff;border-radius:18px;padding:1.2rem;width:min(760px,100%);max-height:90vh;overflow:auto}
+.mb input[type=text],.mb input[type=password],.mb input[type=number],textarea{padding:.5rem;border:1px solid #ccc;border-radius:8px;width:100%}
+.ar{display:flex;align-items:center;gap:.6rem;padding:.4rem 0;border-bottom:1px solid #eee;font-size:.88rem}.ar span{flex:1}.ar input[type=number]{width:80px}
+footer{background:var(--gd);color:#fff;text-align:center;padding:2rem 1rem;font-size:.85rem;line-height:1.7}footer a{color:var(--gold)}
+.wa{position:fixed;right:14px;bottom:14px;z-index:30;background:#25d366;color:#fff;padding:.8rem 1.1rem;border-radius:99px;font-weight:800;text-decoration:none;box-shadow:0 6px 18px #0005}
+#bn{background:#fff3cd;padding:.5rem 1rem;text-align:center;font-size:.8rem;display:none}
+.dr input,.dr textarea{padding:.55rem;border:1px solid #ccc;border-radius:8px;width:100%}.rc select,.rc input{margin:.2rem .2rem .2rem 0;padding:.4rem;border:1px solid #ccc;border-radius:8px}details{background:#ffffff14;border-radius:10px;padding:.5rem .8rem;margin:.4rem auto;max-width:700px;text-align:left}summary{cursor:pointer;font-weight:800}details p{margin:.5rem 0}
+
+header a{display:none}@media(min-width:700px){header a{display:inline}}
+.hero{padding:3.2rem 1rem 8rem}.fm{position:absolute;left:0;right:0;bottom:-1px;width:100%;height:auto;display:block}
+.hero h1,.hero p,.hero a{position:relative;z-index:2}
+.tr{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem;padding:1rem;max-width:1150px;margin:auto}.tr div{background:#fff;border-radius:14px;padding:.8rem;text-align:center;font-size:.82rem;box-shadow:0 4px 14px #0000000d}.tr b{display:block;font-size:1.6rem}
+.pg{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:1rem;margin-top:1rem}.pc{background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 8px 24px #0001}.pc .im{height:130px;display:grid;place-items:center;font-size:3.4rem;background:linear-gradient(135deg,#e2efe8,#fbe9b6);background-size:cover;background-position:center}.pc div.t{padding:.9rem}.pc em{font-style:normal;font-weight:800;color:var(--g);font-size:.75rem}.pc h3{margin:.15rem 0 .3rem}.pc p{font-size:.88rem;line-height:1.45}
+.pp{background:linear-gradient(160deg,#143222,#24543c);color:#fff;border-radius:22px;padding:1.4rem;margin-top:1.2rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:.8rem}.pp div{font-size:.9rem}.pp b{color:var(--gold);display:block}
+.card{transition:.25s}.card:hover{transform:translateY(-4px);box-shadow:0 14px 30px #0002}
+.ov{position:fixed;inset:0;background:#0007;z-index:39;opacity:0;pointer-events:none;transition:.3s}.ov.on{opacity:1;pointer-events:auto}
+.dh{display:flex;justify-content:space-between;align-items:center;margin-bottom:.8rem}.dh b{font:800 1.3rem Georgia,serif}.x{background:#eee;border-radius:50%;width:34px;height:34px}
+.go{width:100%;margin-top:.7rem;background:#0a7a32;color:#fff;padding:.9rem;font-size:1rem}.gh{width:100%;margin-top:.5rem;color:#333;border-color:#999;display:block;text-align:center;text-decoration:none}.go:disabled{opacity:.6}
+.fb{height:8px;background:#eee;border-radius:9px;overflow:hidden}.fb i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),#0a7a32);transition:.4s}
+.th{width:52px;height:52px;border-radius:12px;display:grid;place-items:center;font-size:1.7rem;flex:none}.qt{display:inline-flex;align-items:center;gap:.6rem;margin-top:.3rem;background:#f1ede0;border-radius:99px;padding:.1rem .3rem}.qt button{width:28px;height:28px;border-radius:50%;background:#fff;font-weight:800}
+.tl{margin:.8rem 0;line-height:1.7;font-weight:700}.er{color:#b00;font-size:.85rem;margin:.4rem 0}.em{text-align:center;padding:2rem 0;font-size:3rem}.em p{font-size:1rem;margin:.5rem 0}
+.ph{display:flex;gap:.4rem;align-items:center}.ph span{font-weight:800;padding:.55rem;background:#f1ede0;border-radius:8px}.otp{text-align:center;font-size:1.6rem!important;letter-spacing:.6rem;margin-top:.5rem}
+.dr label{display:block;font-size:.8rem;font-weight:700;margin:.6rem 0 .2rem}.dr h4{margin:.8rem 0 .3rem}
+.ad{display:flex!important;gap:.6rem;align-items:flex-start;border:2px solid #e2dcc8;border-radius:12px;padding:.6rem;margin:.4rem 0!important;font-weight:400!important;font-size:.88rem!important}.ad.on{border-color:var(--g);background:#eef6f0}.ad input{width:auto!important;margin-top:.2rem}
+.ck{width:76px;height:76px;margin:0 auto 1rem;border-radius:50%;background:#0a7a32;color:#fff;font-size:2.6rem;display:grid;place-items:center;animation:pop .5s}@keyframes pop{from{transform:scale(0)}}
+.ts{position:fixed;left:50%;bottom:80px;transform:translate(-50%,30px);background:#143222;color:#fff;padding:.7rem 1.2rem;border-radius:99px;z-index:80;opacity:0;transition:.3s;pointer-events:none;font-weight:700}.ts.on{opacity:1;transform:translate(-50%,0)}
+.pl:hover,.chip:hover{filter:brightness(.95)}
+</style></head><body>
+<div id="bn"></div>
+<header><b>🌼 Jui Naturals</b><a href="#shop">Shop</a><a href="#pure">How we make it</a><a href="#recipes">Recipes</a><a href="#track">Track</a><button class="btn" onclick="cart(1)">🛒 <span id="cc">0</span></button><button class="btn o" id="ab" onclick="acc()">👤 Login</button></header>
+<div class="hero"><span class="fl" style="left:6%;top:14%">🌿</span><span class="fl" style="right:8%;top:12%;animation-delay:1s">🍅</span><span class="fl" style="left:12%;top:48%;animation-delay:2s">🥭</span><span class="fl" style="right:14%;top:46%;animation-delay:3s">🧅</span>
+<h1>Pure. Simple.<br>Dried with care.</h1><p>Small-batch powders, flakes, chips, teas &amp; mixes from Pune. Single-ingredient foods, nothing unnecessary added.</p>
+<a href="#shop"><button class="btn">Shop fresh batches</button></a> <a href="#pure"><button class="btn o">See how we make it</button></a><svg class="fm" viewBox="0 0 1200 220" preserveAspectRatio="none" aria-hidden="true"><circle cx="1010" cy="60" r="46" fill="#f2b93b" opacity=".9"/><path d="M0 120C200 60 380 150 600 100S1000 60 1200 110V220H0z" fill="#3f8a3a"/><path d="M0 160C250 110 450 190 700 140S1050 120 1200 160V220H0z" fill="#2f7a35"/><g stroke="#1d5f2b" stroke-width="5" fill="none" stroke-linecap="round" opacity=".7"><path d="M0 200C300 160 600 215 1200 175"/><path d="M0 214C300 180 650 220 1200 195"/></g><g fill="#6fbf4a"><ellipse cx="140" cy="168" rx="9" ry="16"/><ellipse cx="260" cy="176" rx="9" ry="16"/><ellipse cx="520" cy="170" rx="9" ry="16"/><ellipse cx="760" cy="162" rx="9" ry="16"/><ellipse cx="940" cy="168" rx="9" ry="16"/></g><path d="M0 220V196C300 170 800 215 1200 185V220z" fill="#fff8ea"/></svg></div>
+<div class="rib"><div id="mq"></div></div>
+<div class="tr"><div><b>🌱</b>Single ingredient</div><div><b>🏡</b>Small batches, Pune</div><div><b>🔒</b>Secure UPI &amp; card payments</div><div><b>🚚</b>Free courier above ₹599</div></div>
+<section id="shop"><h2>Shop</h2><p class="sub">Green tag = available to order now. Others are coming soon: tap “Ask” to be told first.</p>
+<div class="bar"><input id="q" type="text" placeholder="Search products…" oninput="ren()"><span id="cats"></span></div><div class="grid" id="gr"></div></section>
+<section id="pure"><h2>How we keep it pure</h2><p class="sub">From farm produce to your kitchen, in six simple steps.</p><div class="pg" id="pg"></div>
+<div class="pp"><div><b>Nothing added</b>Single-ingredient foods unless stated on the pack.</div><div><b>Gentle drying</b>Slow, careful drying to keep colour, aroma and taste.</div><div><b>Small batches</b>Made in limited quantities, so what you get is fresh.</div><div><b>Hygienic packing</b>Sealed in food-safe pouches to lock freshness.</div></div></section>
+<section id="recipes"><h2>Recipes</h2><p class="sub">Simple ideas using our powders. Tap a product chip to order it.</p><div class="rg" id="rg"></div></section>
+<section id="track"><h2>Track your order</h2><p class="sub">Enter your order ID and the mobile number used while ordering.</p><div class="bar"><input id="tid" type="text" placeholder="Order ID e.g. JNABC123"><input id="tph" type="text" inputmode="numeric" placeholder="Mobile number"><button class="btn" onclick="trk()">Track</button></div><div id="tr"></div></section>
+<section id="policies" style="padding-top:0"><h2>Policies</h2>
+<details><summary>Shipping &amp; courier</summary><p>Orders are packed and dispatched within 2 to 3 working days. Delivery usually takes 3 to 7 days depending on location. Courier charges are shown at checkout before you pay.</p></details>
+<details><summary>Refunds &amp; cancellation</summary><p>You can cancel before dispatch for a full refund. As these are food items, we do not accept returns. If your pack arrives damaged or wrong, message us on WhatsApp within 48 hours with a photo and we will replace it or refund you. Refunds go back to the original payment method in 5 to 7 working days.</p></details>
+<details><summary>Privacy</summary><p>We use your mobile number (for OTP login), name, address and email only to process and deliver your order. We never sell your details.</p></details>
+<details><summary>Terms</summary><p>Prices are in INR and include applicable taxes. Product availability can change. These are food products, not medicines.</p></details></section>
+<div id="ts" class="ts"></div>
+<footer><b style="font:800 1.4rem Georgia,serif">Jui Naturals</b> <a href="#" onclick="adm();return false" style="font-size:.7rem;opacity:.5">Admin</a><br>3002, Tower 6, Earth 1 by VTP Luxe, Maan Road, Mahalunge, Pune - 411045<br>WhatsApp <a href="https://wa.me/919404809787">9404809787</a> · FSSAI Lic. No. <b>[add 14-digit number]</b><br>Single-ingredient foods unless stated. Not for medicinal use.</footer>
+<a class="wa" href="https://wa.me/919404809787?text=Hi%20Jui%20Naturals" target="_blank">💬 WhatsApp</a>
+<div class="ov" id="ov" onclick="cart(0)"></div>
+<div class="dr" id="dr"><div class="dh"><b id="dt">Your cart</b><button class="x" onclick="cart(0)">✕</button></div><div id="db"></div></div>
+<div class="md" id="md"><div class="mb" id="mb"></div></div>
+<script>
+const WA="919404809787",CATS={Leaf:"🌿 Leaf Powders",Veg:"🥕 Veg Powders",Flakes:"🧅 Flakes & Chips",Fruit:"🥭 Fruit",Spice:"🌶️ Spices & Herbs",Tea:"🍵 Teas & Flowers",Mix:"🥣 Mixes"};
+const BEET='<svg viewBox="0 0 64 64"><path d="M32 61C27 52 13 50 13 35c0-10 8-15 19-15s19 5 19 15c0 15-14 17-19 26z" fill="#8E1B4A"/><path d="M32 20c-2-8-8-12-13-14M32 20V4M32 20c2-8 8-12 13-14" stroke="#4a9a35" stroke-width="3.5" fill="none" stroke-linecap="round"/></svg>';
+const up=x=>Math.ceil(x*1.05/10)*10-1;
+const P=`moringa|Moringa (Drumstick) Leaf Powder|🌿|Leaf|105|149
+curry|Curry Leaf Powder|🍃|Leaf|120|139
+mint|Mint (Pudina) Powder|🌱|Leaf|140|149
+coriander|Coriander Leaf Powder|🌿|Leaf|95|139
+tulsi|Tulsi Leaf Powder|☘️|Leaf|130|149
+spinach|Spinach (Palak) Powder|🥬|Leaf|115|149
+methi|Kasuri Methi (Fenugreek Leaves)|🌾|Leaf|85|129
+beetroot|Beetroot Powder|B|Veg|335|169
+tomato|Tomato Powder|🍅|Veg|8|169
+carrot|Carrot Powder|🥕|Veg|28|149
+pumpkin|Pumpkin Powder|🎃|Veg|32|149
+onionp|Onion Powder|🧅|Veg|300|139
+garlicp|Garlic Powder|🧄|Veg|40|179
+ginger|Ginger (Sunth) Powder|🫚|Veg|38|199
+rawbanana|Raw Banana Powder|🍌|Veg|52|149
+onion|Dehydrated Onion Flakes|🧅|Flakes|35|129
+garlic|Garlic Flakes|🧄|Flakes|45|169
+okra|Okra (Bhindi) Chips|🥒|Flakes|100|169
+sweetpotato|Sweet Potato Chips|🍠|Flakes|22|149
+bananac|Banana Chips|🍌|Flakes|50|139
+carrotc|Carrot Chips|🥕|Flakes|28|139
+beetc|Beetroot Chips|B|Flakes|340|149
+mushroom|Dried Mushroom Slices|🍄|Flakes|25|249
+peas|Dried Green Peas|🫛|Flakes|110|129
+amchur|Amchur (Raw Mango) Powder|🥭|Fruit|62|169
+mango|Ripe Mango Powder|🥭|Fruit|45|229
+mangoslice|Dried Mango Slices|🥭|Fruit|40|249
+apple|Apple Chips|🍎|Fruit|5|229
+pineapple|Pineapple Rings|🍍|Fruit|50|249
+amla|Amla Powder|🍏|Fruit|85|169
+lemon|Lemon Powder|🍋|Fruit|55|229
+jamun|Jamun Powder|🫐|Fruit|275|249
+kokum|Kokum Slices|🍒|Fruit|345|249
+chilli|Red Chilli Flakes|🌶️|Spice|2|179
+lemongrass|Lemongrass (Dried)|🌾|Spice|80|149
+hibiscus|Hibiscus Petals Tea|🌺|Tea|345|199
+butterfly|Butterfly Pea Flower Tea|🌸|Tea|235|249
+rose|Rose Petals|🌹|Tea|350|199
+tulsitea|Tulsi-Ginger Tea Blend|🍵|Tea|105|199
+moringatea|Moringa Tea|🍵|Tea|110|199
+smoothie|Green Smoothie Mix|🥤|Mix|120|249
+tsoup|Tomato Soup Mix|🍲|Mix|10|199
+vsoup|Instant Veg Soup Mix|🥣|Mix|35|199
+podi|Curry Leaf Podi Mix|🫙|Mix|30|179
+trek|Trekking Meal Pouch|🎒|Mix|200|299`.split("\n").map(l=>{const[k,n,i,c,h,p]=l.split("|");return{k,n,i,c,h:+h,p:up(+p)}});
+const R=[["Moringa Paratha","30 min","moringa","2 cups atta, 2 tsp moringa powder, salt, ajwain, water, oil","Mix everything into a soft dough, rest 10 min, roll and cook on a hot tawa with a little oil."],
+["Beetroot Raita","5 min","beetroot","1 cup curd, 1 tsp beetroot powder, roasted cumin, salt","Whisk curd smooth, stir in the powder and seasoning. Chill and serve pink."],
+["Beetroot Idli","25 min","beetroot","2 cups idli batter, 2 tsp beetroot powder","Stir the powder into the batter, steam in idli moulds for 10–12 min."],
+["Tomato Rasam","20 min","tomato,curry","2 tsp tomato powder, 1 tsp rasam spice, curry leaves, tamarind, mustard, ghee","Simmer powder with water, tamarind and spice for 8 min, then add a ghee tadka with mustard and curry leaves."],
+["Quick Tomato Soup","10 min","tsoup,tomato","3 tbsp tomato powder, 2 cups hot water, pepper, butter, salt","Whisk powder into hot water, simmer 3 min, finish with butter and pepper."],
+["Green Smoothie","5 min","moringa,spinach,mango","1 banana, 1 tsp moringa powder, ½ tsp spinach powder, 1 cup milk, honey","Blend until smooth and drink fresh."],
+["Curry Leaf Podi Rice","10 min","curry,podi","1 cup hot rice, 2 tsp curry leaf powder, 1 tsp ghee, salt","Mix powder and ghee into hot rice. Serve with papad."],
+["Pudina Chaas","5 min","mint","1 cup buttermilk, 1 tsp mint powder, roasted cumin, black salt","Shake everything with ice and serve chilled."],
+["Onion Flake Fried Rice","15 min","onion,garlic","2 tbsp onion flakes, 1 tsp garlic flakes, cooked rice, veggies, soy sauce","Soak flakes 5 min, stir-fry with veggies, add rice and sauce."],
+["Hibiscus Iced Tea","10 min","hibiscus,lemon","1 tbsp hibiscus petals, 2 cups hot water, honey, lemon, ice","Steep 8 min, strain, sweeten, add lemon and ice."],
+["Butterfly Pea Lemonade","8 min","butterfly,lemon","1 tsp pea flowers, hot water, lemon juice, sugar, ice","Steep, cool, pour over lemon and watch it turn purple."],
+["Amchur Aloo Fry","20 min","amchur,chilli","3 potatoes, ½ tsp amchur, ½ tsp chilli flakes, cumin, salt","Pan-fry boiled potato cubes with cumin and spices, finish with amchur."]];
+const D=Object.fromEntries(P.map(p=>[p.k,{a:["moringa","beetroot","tomato","onion"].includes(p.k),p:p.p}]));D._ship={pune:40,mh:60,india:90,free:599};
+let CS="cart",AF="",PH="",OT=0,AI=0,S=structuredClone(D),cat="all",CT=JSON.parse(localStorage.getItem("jn_cart")||"[]"),PIN=null,remote=false;
+const $=id=>document.getElementById(id),pr=(p,s)=>s==50?Math.round(p*.55/5)*5:s==250?Math.round(p*2.2/10)*10:p;
+async function load(){try{const r=await fetch("/api/state",{cache:"no-store"});if(!r.ok)throw 0;remote=true;const j=await r.json();for(const k in j)if(S[k])Object.assign(S[k],j[k])}catch(e){const l=JSON.parse(localStorage.getItem("jn_state")||"{}");for(const k in l)if(S[k])Object.assign(S[k],l[k]);if(location.hostname&&!remote){$("bn").style.display="block";$("bn").textContent="Preview mode: deploy the /functions folder on Cloudflare so availability updates for everyone."}}ren();rr()}
+const art=p=>`<div class="art" style="--a:hsl(${p.h} 70% 38%);--b:hsl(${(p.h+30)%360} 70% 22%)"><span class="tag ${S[p.k].a?"":"n"}">${S[p.k].a?"● Available":"Coming soon"}</span>${p.i=="B"?BEET:`<span class="i">${p.i}</span>`}</div>`;
+function ren(){const q=$("q").value.toLowerCase();$("cats").innerHTML=[["all","All"],...Object.entries(CATS)].map(([k,v])=>`<button class="chip ${cat==k?"on":""}" onclick="cat='${k}';ren()">${v}</button>`).join("");
+$("mq").innerHTML=(P.map(p=>(p.i=="B"?"🟣":p.i)+" "+p.n).join(" &nbsp;·&nbsp; ")+" &nbsp;·&nbsp; ").repeat(2);
+$("gr").innerHTML=P.filter(p=>(cat=="all"||p.c==cat)&&p.n.toLowerCase().includes(q)).sort((a,b)=>S[b.k].a-S[a.k].a).map(p=>{const s=S[p.k];return`<div class="card ${s.a?"":"off"}">${art(p)}<div class="cb"><h3>${p.n}</h3><small>From ₹${pr(s.p,50)} · 100 g ₹${s.p}</small>${s.a?`<div class="row"><select id="z${p.k}"><option value="50">50 g · ₹${pr(s.p,50)}</option><option value="100" selected>100 g · ₹${s.p}</option><option value="250">250 g · ₹${pr(s.p,250)}</option></select><button class="btn" onclick="add('${p.k}')">Add</button></div>`:`<div class="row"><a class="btn" style="text-decoration:none;flex:1;text-align:center" target="_blank" href="https://wa.me/${WA}?text=${encodeURIComponent("Hi! Please tell me when "+p.n+" is available.")}">Ask on WhatsApp</a></div>`}</div></div>`}).join("")||"<p>Nothing found.</p>"}
+function rr(){const m=Object.fromEntries(P.map(p=>[p.k,p]));$("rg").innerHTML=R.map(r=>`<div class="rc"><div class="t">⏱ ${r[1]}</div><h3>${r[0]}</h3><p><b>You need:</b> ${r[3]}</p><p>${r[4]}</p>${r[2].split(",").map(k=>`<button class="pl" onclick="${S[k].a?`add('${k}',100)`:`ask('${k}')`}">${m[k].i=="B"?"🟣":m[k].i} ${m[k].n} ${S[k].a?"+ add":"(soon)"}</button>`).join("")}</div>`).join("")}
+function ask(k){const p=P.find(x=>x.k==k);open(`https://wa.me/${WA}?text=${encodeURIComponent("Hi! Please tell me when "+p.n+" is available.")}`)}
+function add(k,z){z=z||+$("z"+k).value;const f=CT.find(c=>c.k==k&&c.z==z);f?f.q++:CT.push({k,z,q:1});sv();toast("Added to cart ✓")}
+const ship=(t,pin)=>{const c=S._ship;return !t||t>=c.free?0:/^41[12]/.test(pin)?c.pune:/^4[0-4]/.test(pin)?c.mh:c.india};
+function tot(){return CT.reduce((a,c)=>a+pr(S[c.k].p,c.z)*c.q,0)}
+function sv(){localStorage.setItem("jn_cart",JSON.stringify(CT));$("cc").textContent=CT.reduce((a,c)=>a+c.q,0);if($("dr").classList.contains("on")&&CS=="cart")rc()}
+function op(o){$("dr").classList.toggle("on",!!o);$("ov").classList.toggle("on",!!o)}
+function cart(o){op(o);if(o)rc()}
+function qty(i,d){CT[i].q=Math.min(20,CT[i].q+d);if(CT[i].q<1)CT.splice(i,1);sv();rc()}
+function rc(){CS="cart";$("dt").textContent="Your cart";const t=tot(),f=S._ship.free,l=Math.max(0,f-t);
+$("db").innerHTML=CT.length?`<div class="fb"><i style="width:${Math.min(100,t/f*100)}%"></i></div><p class="sub" style="margin:.4rem 0 .8rem">${l?`Add ₹${l} more for FREE courier`:"🎉 You get FREE courier"}</p>`+CT.map((c,i)=>{const p=P.find(x=>x.k==c.k),u=pr(S[c.k].p,c.z);return`<div class="ci"><div class="th" style="background:hsl(${p.h} 60% 35%)">${p.i=="B"?"🟣":p.i}</div><div style="flex:1"><b>${p.n}</b><br><small>${c.z} g · ₹${u}</small><br><span class="qt"><button onclick="qty(${i},-1)">−</button><b>${c.q}</b><button onclick="qty(${i},1)">+</button></span></div><b>₹${u*c.q}</b></div>`}).join("")+`<p class="tl">Items total ₹${t}<br><small style="font-weight:400">Courier is calculated from your pincode at checkout</small></p><button class="btn go" onclick="checkout()">Proceed to checkout →</button><button class="btn o gh" onclick="send()">Order on WhatsApp instead</button>`:`<div class="em">🧺<p>Your cart is empty</p><button class="btn" onclick="cart(0);location.hash='shop'">Start shopping</button></div>`}
+function send(){if(!CT.length)return;const t=tot(),a=ME&&ME.profile.addrs[0];const m="Hi Jui Naturals! I'd like to order:\n"+CT.map(c=>{const p=P.find(x=>x.k==c.k);return`• ${p.n} ${c.z} g × ${c.q} = ₹${pr(S[c.k].p,c.z)*c.q}`}).join("\n")+`\nItems ₹${t}`+(ME?`\n${ME.profile.name}\n${ME.profile.phone}\n${a?a.addr+" "+a.pin:""}`:"");open(`https://wa.me/${WA}?text=${encodeURIComponent(m)}`)}
+function adm(){const mb=$("mb");$("md").classList.add("on");if(PIN===null){mb.innerHTML='<h2>Admin</h2><p class="sub">Enter your admin PIN.</p><input id="pn" type="password" inputmode="numeric" placeholder="PIN"><p id="pe" style="color:#b00"></p><button class="btn" onclick="login()">Unlock</button> <button class="btn o" style="color:#333;border-color:#999" onclick="cl()">Close</button>';return}panel()}
+const cl=()=>$("md").classList.remove("on");
+async function login(){const p=$("pn").value;try{const r=await fetch("/api/state?verify=1",{method:"POST",headers:{"x-admin-pin":p},body:"{}"});if(r.status==401){$("pe").textContent="Wrong PIN";return}if(!r.ok)throw 0;PIN=p;remote=true}catch(e){if(p!="7482"){$("pe").textContent="Wrong PIN (preview mode PIN is 7482)";return}PIN=p;remote=false}panel()}
+function panel(){let h=`<h2>Availability &amp; prices</h2><p class="sub">${remote?"Saved to Cloudflare: changes show for every visitor.":"Preview mode: saved on this device only."}</p><button class="btn" onclick="all_(1)">Mark all available</button> <button class="btn o" style="color:#333;border-color:#999" onclick="all_(0)">Mark all not available</button> <button class="btn" onclick="ords()">📦 Orders</button> <button class="btn o" style="color:#333;border-color:#999" onclick="rp()">Reset prices to new defaults</button>`;h+=shh();
+for(const [c,n] of Object.entries(CATS)){h+=`<h3 style="margin-top:1rem">${n}</h3>`+P.filter(p=>p.c==c).map(p=>`<div class="ar"><span>${p.i=="B"?"🟣":p.i} ${p.n}</span>₹<input type="number" min="0" value="${S[p.k].p}" onchange="S['${p.k}'].p=+this.value"><label><input type="checkbox" ${S[p.k].a?"checked":""} onchange="S['${p.k}'].a=this.checked"> Available</label></div>`).join("")}
+h+=`<p style="margin-top:1rem"><button class="btn" onclick="save()">Save changes</button> <button class="btn o" style="color:#333;border-color:#999" onclick="cl()">Close</button> <span id="sm"></span></p>`;$("mb").innerHTML=h}
+function all_(v){P.forEach(p=>S[p.k].a=!!v);panel()}
+async function save(){localStorage.setItem("jn_state",JSON.stringify(S));try{if(remote){const r=await fetch("/api/state",{method:"POST",headers:{"x-admin-pin":PIN,"content-type":"application/json"},body:JSON.stringify(S)});if(!r.ok)throw 0}$("sm").textContent="Saved ✓"}catch(e){$("sm").textContent="Could not save to Cloudflare"}ren();rr()}
+const E=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const ld=u=>new Promise((a,b)=>{if(window.Razorpay)return a();const e=document.createElement("script");e.src=u;e.onload=a;e.onerror=b;document.head.appendChild(e)});
+async function pay(){$("pay").disabled=true;$("pm").textContent="Creating your order…";try{const[r,o]=await api("/api/order",{items:CT.map(c=>({...c,n:P.find(x=>x.k==c.k).n})),addr:AI});if(r.status==401){TOK="";ME=null;AF="co";lgn();return}if(!r.ok)throw o.error||"Could not create order";if(o.mode=="manual"){done(o.id,0);return}await ld("https://checkout.razorpay.com/v1/checkout.js");const p=ME.profile;new Razorpay({key:o.key,amount:o.amount,currency:"INR",order_id:o.rzp,name:"Jui Naturals",description:"Order "+o.id,prefill:{name:p.name,contact:p.phone,email:p.email},theme:{color:"#24543c"},handler:async x=>{$("pm").textContent="Confirming payment…";const[v]=await api("/api/verify",{id:o.id,pid:x.razorpay_payment_id,sig:x.razorpay_signature});v.ok?done(o.id,1):$("pm").textContent="Payment received but not confirmed yet. Save order ID "+o.id+" and WhatsApp us."},modal:{ondismiss:()=>{$("pay").disabled=false;$("pm").textContent="Payment not completed. You can tap Pay again."}}}).open()}catch(e){$("pm").textContent="Error: "+e;$("pay").disabled=false}}
+function done(id,paid){CT=[];CS="done";sv();$("dt").textContent="Thank you!";$("tid").value=id;me();$("db").innerHTML=`<div class="em"><div class="ck">✓</div><h2>${paid?"Payment successful":"Order received"}</h2><p>Order ID <b>${id}</b></p><p class="sub">${paid?"We will pack and dispatch within 2 to 3 working days.":"We will contact you on WhatsApp to confirm payment."}</p></div><button class="btn go" onclick="cart(0);acc()">View my orders</button><a class="btn o gh" target="_blank" href="https://wa.me/${WA}?text=${encodeURIComponent("Hi! My order ID is "+id)}">WhatsApp us</a>`}
+async function trk(){const r=await fetch(`/api/track?id=${encodeURIComponent($("tid").value.trim().toUpperCase())}&phone=${$("tph").value.replace(/\D/g,"")}`);const o=await r.json().catch(()=>({}));if(!r.ok){$("tr").innerHTML=`<p style="color:#b00">${E(o.error||"Order not found. Check the ID and mobile number.")}</p>`;return}
+const st=["Order placed","Packing","Dispatched","Delivered"],i=st.indexOf(o.status);
+$("tr").innerHTML=`<div class="rc"><h3>Order ${E(o.id)}</h3><p>${o.paid?"✅ Paid":"⏳ Awaiting payment"} · Total ₹${o.total} (courier ₹${o.ship})</p><p>${o.items.map(E).join("<br>")}</p><p style="font-weight:800;font-size:1.1rem;margin:.6rem 0">${o.status=="Cancelled"?"❌ Cancelled":st.map((x,j)=>(j<=i?"● ":"○ ")+x).join("<br>")}</p>${o.courier?`<p>Courier: <b>${E(o.courier)}</b> · Tracking no: <b>${E(o.awb||"-")}</b> ${/^https?:\/\//.test(o.url||"")?`<a href="${E(o.url)}" target="_blank" rel="noopener">Track on courier site</a>`:""}</p>`:""}<p style="font-size:.8rem">${o.history.map(h=>new Date(h.t).toLocaleString("en-IN")+" · "+E(h.s)+(h.n?" · "+E(h.n):"")).join("<br>")}</p></div>`}
+const SHL={pune:"Pune (pincodes 411, 412)",mh:"Rest of Maharashtra",india:"Rest of India",free:"Free courier above order value"};
+function shh(){return`<h3 style="margin-top:1rem">Courier charges (₹)</h3>`+Object.entries(SHL).map(([k,v])=>`<div class="ar"><span>${v}</span>₹<input type="number" min="0" value="${S._ship[k]}" onchange="S._ship['${k}']=+this.value"></div>`).join("")}
+function rp(){P.forEach(p=>S[p.k].p=D[p.k].p);panel()}
+async function ords(){$("mb").innerHTML="Loading…";const r=await fetch("/api/orders",{headers:{"x-admin-pin":PIN}});if(!r.ok){$("mb").innerHTML='<p>Could not load orders. Orders need the Cloudflare connection.</p><button class="btn" onclick="panel()">Back</button>';return}const L=await r.json();
+$("mb").innerHTML=`<h2>Orders (${L.length})</h2><button class="btn o" style="color:#333;border-color:#999" onclick="panel()">← Back</button>`+L.map(o=>`<div class="rc" style="margin:.6rem 0"><b>${E(o.id)}</b> · ${o.paid?"✅ Paid":"⏳ Unpaid"} · ₹${o.total} (courier ₹${o.ship})<br><small>${E(o.cust.name)} · ${E(o.cust.phone)}<br>${E(o.cust.addr)}, ${E(o.cust.pin)}</small><br>${o.items.map(E).join("<br>")}<br><select id="s${o.id}">${["Awaiting payment","Order placed","Packing","Dispatched","Delivered","Cancelled"].map(x=>`<option ${x==o.status?"selected":""}>${x}</option>`).join("")}</select><input id="c${o.id}" placeholder="Courier name" value="${E(o.courier||"")}"><input id="a${o.id}" placeholder="Tracking / AWB no" value="${E(o.awb||"")}"><input id="u${o.id}" placeholder="Tracking link (optional)" value="${E(o.url||"")}"><button class="btn" onclick="us('${o.id}')">Update</button> <a class="pl" target="_blank" href="https://wa.me/91${E(o.cust.phone)}">WhatsApp customer</a></div>`).join("")}
+async function us(id){const g=p=>$(p+id).value;const r=await fetch("/api/status",{method:"POST",headers:{"x-admin-pin":PIN,"content-type":"application/json"},body:JSON.stringify({id,status:g("s"),courier:g("c"),awb:g("a"),url:g("u")})});alert(r.ok?"Updated ✓":"Failed to update")}
+let TOK=localStorage.getItem("jn_tok")||"",ME=null;
+const H=()=>({"content-type":"application/json","x-token":TOK});
+const setTok=t=>{TOK=t;localStorage.setItem("jn_tok",t)};
+const api=async(p,b)=>{const r=await fetch(p,{method:"POST",headers:H(),body:JSON.stringify(b||{})});return[r,await r.json().catch(()=>({}))]};
+function toast(m){const t=$("ts");t.textContent=m;t.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove("on"),2200)}
+const hdr=()=>$("ab").textContent=ME?"👤 "+((ME.profile.name||"Account").split(" ")[0]):"👤 Login";
+const ok=()=>!!(ME&&ME.profile.name&&ME.profile.email&&ME.profile.addrs.some(a=>a.addr&&/^\d{6}$/.test(a.pin)));
+async function me(){if(!TOK){ME=null;hdr();return null}const r=await fetch("/api/me",{headers:H()});if(!r.ok){if(r.status==401){TOK="";localStorage.removeItem("jn_tok")}ME=null;hdr();return null}ME=await r.json();hdr();return ME}
+async function acc(){if(!ME)await me();if(!ME){AF="acct";op(1);lgn();return}$("md").classList.add("on");dash("orders")}
+function checkout(){if(!CT.length)return;AF="co";if(!ME)return lgn();if(!ok())return prof();rv()}
+const bk=()=>AF=="co"?rc():cart(0);
+function lgn(){CS="login";$("dt").textContent="Login / Sign up";$("db").innerHTML=`<p class="sub" style="margin-bottom:.8rem">Enter your mobile number. We will send a 6-digit OTP. New here? Your account is created automatically.</p><div class="ph"><span>+91</span><input id="lp" inputmode="numeric" maxlength="10" placeholder="Mobile number"></div><p id="le" class="er"></p><button class="btn go" id="lb" onclick="sendOtp()">Send OTP</button><button class="btn o gh" onclick="bk()">← Back</button>`;setTimeout(()=>$("lp")&&$("lp").focus(),200)}
+async function sendOtp(){const ph=$("lp")?$("lp").value.replace(/\D/g,""):PH;if(!/^[6-9]\d{9}$/.test(ph)){$("le").textContent="Enter a valid 10-digit mobile number";return}$("lb").disabled=true;const[r,o]=await api("/api/otp/send",{phone:ph});if(!r.ok){$("le").textContent=o.error||"Could not send OTP";$("lb").disabled=false;return}PH=ph;otpUI(o.devOtp)}
+function otpUI(d){CS="otp";$("db").innerHTML=`<p class="sub">OTP sent to +91 ${PH} · <a href="#" onclick="lgn();return false">Change</a></p>${d?`<p class="er">Test mode OTP: ${d}</p>`:""}<input id="ot" class="otp" inputmode="numeric" maxlength="6" placeholder="······" autocomplete="one-time-code" oninput="if(this.value.length==6)vf()"><p id="le" class="er"></p><button class="btn go" id="lb" onclick="vf()">Verify &amp; continue</button><p class="sub" id="rs" style="margin-top:.6rem"></p>`;$("ot").focus();let s=30;clearInterval(OT);OT=setInterval(()=>{const e=$("rs");if(!e)return clearInterval(OT);e.innerHTML=s>0?`Resend OTP in ${s--}s`:`<a href="#" onclick="sendOtp();return false">Resend OTP</a>`},1000)}
+async function vf(){const c=$("ot").value.replace(/\D/g,"");if(c.length!=6)return;$("lb").disabled=true;const[r,o]=await api("/api/otp/verify",{phone:PH,otp:c});if(!r.ok){$("le").textContent=o.error||"Wrong OTP";$("lb").disabled=false;return}setTok(o.token);clearInterval(OT);await me();toast("Logged in ✓");if(!ok())prof();else if(AF=="co")rv();else{cart(0);acc()}}
+function prof(){CS="prof";$("dt").textContent="Delivery details";const p=ME.profile,a=p.addrs[0]||{};$("db").innerHTML=`<p class="sub">Just once. We save these for your next order.</p><label>Full name</label><input id="pn" value="${E(p.name)}"><label>Email</label><input id="pe" type="email" value="${E(p.email||"")}"><label>Full delivery address</label><textarea id="pa" rows="3" placeholder="House no, building, street, area, city">${E(a.addr||"")}</textarea><label>Pincode</label><input id="pz" inputmode="numeric" maxlength="6" value="${E(a.pin||"")}"><p id="le" class="er"></p><button class="btn go" onclick="saveP()">${AF=="co"?"Save &amp; continue to payment →":"Save"}</button>`}
+async function saveP(){const n=$("pn").value.trim(),e=$("pe").value.trim(),a=$("pa").value.trim(),z=$("pz").value.trim();if(n.length<2||a.length<8||!/^\d{6}$/.test(z)||!/^\S+@\S+\.\S+$/.test(e)){$("le").textContent="Please enter a valid name, email, full address and 6-digit pincode";return}const ad=ME.profile.addrs.filter(x=>x.addr!=a);ad.unshift({addr:a,pin:z});const[r]=await api("/api/profile",{name:n,email:e,addrs:ad.slice(0,5)});if(!r.ok){$("le").textContent="Could not save. Please log in again.";return}AI=0;await me();AF=="co"?rv():(cart(0),acc())}
+function rv(){CS="rv";$("dt").textContent="Review & pay";const p=ME.profile,t=tot(),ad=p.addrs.filter(a=>a.addr);if(AI>=ad.length)AI=0;const sh=ship(t,ad[AI].pin);
+$("db").innerHTML=`<h4>Deliver to</h4>`+ad.map((a,i)=>`<label class="ad ${i==AI?"on":""}"><input type="radio" name="ar" ${i==AI?"checked":""} onchange="AI=${i};rv()"><span><b>${E(p.name)}</b> · ${E(p.phone)}<br>${E(a.addr)}, ${E(a.pin)}</span></label>`).join("")+`<button class="pl" onclick="prof()">+ New / edit address</button><h4>Items</h4>`+CT.map(c=>{const q=P.find(x=>x.k==c.k);return`<div class="ci"><span>${q.n} ${c.z} g × ${c.q}</span><b>₹${pr(S[c.k].p,c.z)*c.q}</b></div>`}).join("")+`<p class="tl">Items ₹${t}<br>Courier ${sh?"₹"+sh:"FREE 🎉"}<br><span style="font-size:1.25rem">Total ₹${t+sh}</span></p><button class="btn go" id="pay" onclick="pay()">🔒 Pay ₹${t+sh} securely</button><p class="sub" style="text-align:center;margin-top:.4rem">UPI, cards &amp; netbanking by Razorpay</p><p id="pm" class="er"></p><button class="btn o gh" onclick="rc()">← Edit cart</button>`}
+function out(){TOK="";ME=null;localStorage.removeItem("jn_tok");hdr();cl();toast("Logged out")}
+async function cx(id){if(!confirm("Cancel this order? If paid, the refund goes to your original payment method in 5 to 7 working days."))return;const[r,o]=await api("/api/cancel",{id});if(!r.ok){toast(o.error||"Could not cancel");return}toast("Order cancelled");await me();dash("orders")}
+const adr=(a,i)=>`<div class="rc" style="margin:.4rem 0"><textarea id="aa${i}" rows="2" placeholder="Full address">${E(a.addr)}</textarea><input id="az${i}" maxlength="6" inputmode="numeric" placeholder="Pincode" value="${E(a.pin)}"></div>`;
+function dash(t){const p=ME.profile,st=["Order placed","Packing","Dispatched","Delivered"];let h=`<h2>Hi ${E(p.name)} 👋</h2><p class="sub">+91 ${E(p.phone)}</p><button class="chip ${t=="orders"?"on":""}" onclick="dash('orders')">My orders</button> <button class="chip ${t=="prof"?"on":""}" onclick="dash('prof')">Profile &amp; addresses</button> <button class="chip" onclick="out()">Log out</button><hr style="margin:.8rem 0;border:0;border-top:1px solid #eee">`;
+if(t=="orders")h+=ME.orders.length?ME.orders.map(o=>{const i=st.indexOf(o.status);return`<div class="rc" style="margin:.6rem 0"><b>${E(o.id)}</b> · ${new Date(o.created).toLocaleDateString("en-IN")} · ₹${o.total}<br>${o.paid?"✅ Paid":"⏳ Awaiting payment"}<p>${o.items.map(E).join("<br>")}</p><p style="font-weight:800">${o.status=="Cancelled"?"❌ Cancelled":i<0?"⏳ "+E(o.status):st.map((x,j)=>(j<=i?"● ":"○ ")+x).join("<br>")}</p>${o.courier?`<p>Courier: <b>${E(o.courier)}</b> · ${E(o.awb||"")} ${/^https?:\/\//.test(o.url||"")?`<a href="${E(o.url)}" target="_blank" rel="noopener">Track on courier site</a>`:""}</p>`:""}<details style="background:#f4f1e6;color:#333"><summary>History</summary><small>${o.history.map(x=>new Date(x.t).toLocaleString("en-IN")+" · "+E(x.s)+(x.n?" · "+E(x.n):"")).join("<br>")}</small></details>${["Awaiting payment","Order placed"].includes(o.status)?`<button class="btn o" style="color:#a00;border-color:#a00;margin:.5rem .4rem 0 0" onclick="cx('${o.id}')">Cancel order</button>`:""}<button class="btn" style="margin-top:.5rem" onclick="reo(${o.cart?"'"+btoa(JSON.stringify(o.cart))+"'":"''"})">Reorder</button></div>`}).join(""):"<p>No orders yet.</p>";
+else h+=`<input id="pn_" value="${E(p.name)}" placeholder="Name"><br><br><input id="pe_" value="${E(p.email||"")}" placeholder="Email"><h3 style="margin:1rem 0 .3rem">Saved addresses</h3>${p.addrs.map(adr).join("")}<button class="btn o" style="color:#333;border-color:#999" onclick="addr_()">+ Add address</button> <button class="btn" onclick="sp()">Save profile</button> <span id="ps"></span>`;
+$("mb").innerHTML=h}
+function rd(){const p=ME.profile;p.name=$("pn_").value;p.email=$("pe_").value;p.addrs=p.addrs.map((_,i)=>({addr:$("aa"+i).value,pin:$("az"+i).value}))}
+function addr_(){rd();ME.profile.addrs.push({addr:"",pin:""});dash("prof")}
+async function sp(){rd();const p=ME.profile,r=await fetch("/api/profile",{method:"POST",headers:H(),body:JSON.stringify({name:p.name,email:p.email,addrs:p.addrs})});$("ps").textContent=r.ok?"Saved ✓":"Could not save";if(r.ok)me()}
+function reo(b){let n=0;try{JSON.parse(atob(b)).forEach(x=>{if(S[x.k]&&S[x.k].a){CT.push({k:x.k,z:x.z,q:x.q});n++}})}catch(e){}sv();cl();cart(1);if(!n)alert("These items are not available right now.")}
+sv();load();me();pg();
+</script></body></html>
