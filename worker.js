@@ -59,22 +59,22 @@ const putAcct = (env, a) => env.JUINATURALS.put("acct:" + a.phone, JSON.stringif
 const pub = (o) => ({ id: o.id, paid: o.paid, status: o.status, items: o.items, cart: o.cart, ship: o.ship, total: o.total, courier: o.courier, awb: o.awb, url: o.url, history: o.history, created: o.created });
 const DEFCP = [{ c: "WELCOME10", t: "p", v: 10, max: 100, min: 299, on: true }, { c: "SAVE50", t: "f", v: 50, min: 499, on: true }];
 
-function quote(st, items, code) {
+function quote(st, items, code, extra) {
   let sub = 0; const lines = [], cart = [];
   for (const it of (Array.isArray(items) ? items : []).slice(0, 40)) {
     const s = st[it.k] || (DEF[it.k] ? { a: true, p: DEF[it.k] } : null);
     if (!s || !s.a) return { err: "An item in your cart is not available right now" };
     const z = [50, 100, 250].includes(+it.z) ? +it.z : 100, q = Math.min(Math.max(parseInt(it.q) || 1, 1), 20);
     sub += pr(+s.p, z) * q;
-    lines.push(`${clean(it.n || it.k, 60)} ${z} g × ${q}`);
+    lines.push(`${clean(it.n || it.k, 60)} ${z} g Ã ${q}`);
     cart.push({ k: clean(it.k, 30), z, q });
   }
   let disc = 0, msg = "", cc = "";
   if (code) {
     cc = clean(code, 20).toUpperCase();
-    const c = (Array.isArray(st._cp) ? st._cp : DEFCP).find((x) => x.on && x.c === cc);
+    const c = extra && extra.c === cc ? extra : (Array.isArray(st._cp) ? st._cp : DEFCP).find((x) => x.on && x.c === cc);
     if (!c) msg = "Invalid coupon code";
-    else if (sub < (c.min || 0)) msg = `Add ₹${c.min - sub} more to use ${c.c}`;
+    else if (sub < (c.min || 0)) msg = `Add â¹${c.min - sub} more to use ${c.c}`;
     else disc = c.t === "p" ? Math.min(Math.floor((sub * c.v) / 100), c.max || 1e9) : Math.min(c.v, sub);
   }
   return { sub, disc, msg, cc, lines, cart };
@@ -94,7 +94,7 @@ async function sendMail(env, to, otp) {
         to: [to],
         subject: `Your Jui Naturals OTP: ${otp}`,
         text: `Your Jui Naturals verification OTP is ${otp}. Valid for 10 minutes.`,
-        html: `<div style="font-family:Arial,sans-serif;padding:16px"><h2 style="color:#24543c">Jui Naturals · Family Care Pantry</h2><p>Your 6-digit verification OTP is:</p><p style="font-size:30px;font-weight:bold;letter-spacing:6px;color:#143222">${otp}</p><p>Valid for 10 minutes. If you did not request this, please ignore this email.</p></div>`
+        html: `<div style="font-family:Arial,sans-serif;padding:16px"><h2 style="color:#24543c">Jui Naturals Â· Family Care Pantry</h2><p>Your 6-digit verification OTP is:</p><p style="font-size:30px;font-weight:bold;letter-spacing:6px;color:#143222">${otp}</p><p>Valid for 10 minutes. If you did not request this, please ignore this email.</p></div>`
       }),
     });
     return r.ok ? { ok: true } : { err: "Could not send email OTP. Please try again." };
@@ -175,6 +175,89 @@ async function throttle(env, rq, ph) {
   return "";
 }
 
+// ===== Refer & Earn =====
+// Referrer gets a single-use reward coupon once their friend's FIRST order is marked Delivered.
+// Change the reward here, or add "_ref": {"t":"p","v":10,"min":299,"max":100} to the saved state.
+const REF_REWARD = { t: "f", v: 50, min: 299, max: 0 }; // t: "f" = flat â¹ off, "p" = % off
+const rwdCfg = (st) => ({ ...REF_REWARD, ...((st && st._ref) || {}) });
+const maskPh = (p) => String(p).slice(0, 2) + "â¢â¢â¢â¢" + String(p).slice(-2);
+const normAddr = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const REAL = ["Order placed", "Packing", "Dispatched", "Delivered"];
+
+async function refCodeFor(env, ph) {
+  const a = await getAcct(env, ph);
+  if (!a) return "";
+  if (a.refCode) return a.refCode;
+  const code = "J" + (await hmac(sec(env), "ref:" + ph)).slice(0, 7).toUpperCase();
+  await env.JUINATURALS.put("refcode:" + code, ph);
+  a.refCode = code;
+  await putAcct(env, a);
+  return code;
+}
+
+// Is this order eligible to carry a referral? Returns the referrer's phone, or "".
+async function refAttach(env, acct, ph, ad, rawRef) {
+  const code = clean(rawRef, 12).toUpperCase();
+  if (!/^J[A-F0-9]{7}$/.test(code)) return "";
+  const by = await env.JUINATURALS.get("refcode:" + code);
+  if (!by || by === ph) return "";
+  const ra = await getAcct(env, by);
+  if (!ra) return "";
+  const mine = normAddr(ad.addr);
+  if ((ra.addrs || []).some((x) => normAddr(x.addr) === mine)) return ""; // same address as the referrer
+  const ix = JSON.parse((await env.JUINATURALS.get("u:" + ph)) || "[]");
+  const prior = await Promise.all(ix.map((i) => getOrder(env, i)));
+  if (prior.some((o) => o && REAL.includes(o.status))) return ""; // not a first purchase
+  if (acct.refOrder) {
+    const po = await getOrder(env, acct.refOrder);
+    if (po && po.status !== "Cancelled") return ""; // this friend already has a live referred order
+  }
+  return by;
+}
+
+async function rwdRec(env, code) {
+  return JSON.parse((await env.JUINATURALS.get("rc:" + code)) || "null");
+}
+async function rwdUsed(env, rec) {
+  if (!rec.used) return false;
+  const uo = await getOrder(env, rec.used);
+  return !!(uo && uo.status !== "Cancelled"); // reward comes back if the order using it was cancelled
+}
+
+// Validate a referral reward code typed at checkout. null = not a reward code.
+async function rwdFor(env, code, ph) {
+  const cc = clean(code, 20).toUpperCase();
+  if (!/^REF[A-Z0-9]{6}$/.test(cc)) return null;
+  const rec = await rwdRec(env, cc);
+  if (!rec) return null;
+  if (!ph) return { err: "Please log in to use your referral reward" };
+  if (rec.phone !== ph) return { err: "This reward belongs to another account" };
+  if (await rwdUsed(env, rec)) return { err: "This reward has already been used" };
+  return { c: cc, t: rec.t, v: rec.v, min: rec.min, max: rec.max, on: true };
+}
+
+async function myRewards(env, a) {
+  const out = [];
+  for (const c of (a.rewards || []).slice(-50)) {
+    const r = await rwdRec(env, c);
+    if (r) out.push({ c, t: r.t, v: r.v, min: r.min, max: r.max, rwd: true, used: await rwdUsed(env, r), created: r.created });
+  }
+  return out.reverse();
+}
+
+// Called when the admin marks a referred order Delivered (does not save the order itself).
+async function rewardReferrer(env, o) {
+  if (!o.ref || o.refDone) return;
+  const st = JSON.parse((await env.JUINATURALS.get("state")) || "{}"), cfg = rwdCfg(st);
+  const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const code = "REF" + Array.from(crypto.getRandomValues(new Uint8Array(6)), (x) => A[x % 32]).join("");
+  await env.JUINATURALS.put("rc:" + code, JSON.stringify({ phone: o.ref, t: cfg.t, v: cfg.v, min: cfg.min, max: cfg.max, order: o.id, created: Date.now(), used: "" }));
+  const ra = await getAcct(env, o.ref);
+  if (ra) { ra.rewards = [...(ra.rewards || []), code].slice(-50); await putAcct(env, ra); }
+  o.refDone = true;
+  o.refReward = code;
+}
+
 const CANCELABLE = ["Awaiting payment", "Order placed"];
 
 export default {
@@ -197,7 +280,10 @@ export default {
     }
 
     if (path === "/api/quote" && m === "POST") {
-      const b = await rq.json().catch(() => ({})), st = JSON.parse((await env.JUINATURALS.get("state")) || "{}"), q = quote(st, b.items, b.code);
+      const b = await rq.json().catch(() => ({})), st = JSON.parse((await env.JUINATURALS.get("state")) || "{}");
+      const ex = await rwdFor(env, b.code, await who(rq, env));
+      if (ex && ex.err) return R({ ok: false, msg: ex.err });
+      const q = quote(st, b.items, b.code, ex);
       if (q.err) return R({ ok: false, msg: q.err });
       return R(q.disc ? { ok: true, disc: q.disc } : { ok: false, msg: q.msg || "Coupon not applicable" });
     }
@@ -334,7 +420,9 @@ export default {
       }
       const cu = { name: acct.name, phone: ph, email: acct.email || "", addr: ad.addr, pin: ad.pin };
       const st = JSON.parse((await env.JUINATURALS.get("state")) || "{}");
-      const q = quote(st, b.items, b.code);
+      const ex = await rwdFor(env, b.code, ph);
+      if (ex && ex.err) return R({ error: ex.err }, 400);
+      const q = quote(st, b.items, b.code, ex);
       if (q.err) return R({ error: q.err }, 400);
       if (b.code && q.msg) return R({ error: q.msg }, 400);
       const { sub, lines, cart } = q, c = { ...SH, ...(st._ship || {}) };
@@ -342,6 +430,19 @@ export default {
       const id = "JN" + Date.now().toString(36).toUpperCase().slice(-6) + Math.random().toString(36).slice(2, 4).toUpperCase();
       const o = { id, cust: cu, items: lines, cart, sub, ship, disc: q.disc, code: q.cc, total: net + ship, paid: false, status: "", history: [], created: Date.now() };
       push(o, "Awaiting payment");
+      if (ex) {
+        o.rcode = ex.c;
+        const rr = await rwdRec(env, ex.c);
+        if (rr) { rr.used = id; await env.JUINATURALS.put("rc:" + ex.c, JSON.stringify(rr)); }
+      }
+      const by = await refAttach(env, acct, ph, ad, b.ref);
+      if (by) {
+        o.ref = by;
+        acct.refOrder = id; acct.refBy = by;
+        await putAcct(env, acct);
+        const rl = JSON.parse((await env.JUINATURALS.get("rl:" + by)) || "[]"); rl.push(id);
+        await env.JUINATURALS.put("rl:" + by, JSON.stringify(rl.slice(-300)));
+      }
       const ix = JSON.parse((await env.JUINATURALS.get("u:" + ph)) || "[]"); ix.push(id);
       await env.JUINATURALS.put("u:" + ph, JSON.stringify(ix.slice(-300)));
       if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) { await putOrder(env, o); return R({ mode: "manual", id }); }
@@ -385,7 +486,21 @@ export default {
       const ix = JSON.parse((await env.JUINATURALS.get("u:" + ph)) || "[]").slice(-200);
       const cut = Date.now() - 4 * 365 * 864e5;
       const os = (await Promise.all(ix.map((i) => getOrder(env, i)))).filter((o) => o && o.created > cut).sort((x, y) => y.created - x.created).map(pub);
-      return R({ profile: { name: a.name, email: a.email, phone: a.phone, addrs: a.addrs || [] }, orders: os });
+      const rewards = (await myRewards(env, a)).filter((r) => !r.used).map(({ used, created, ...x }) => x);
+      return R({ profile: { name: a.name, email: a.email, phone: a.phone, addrs: a.addrs || [] }, orders: os, rewards });
+    }
+
+    if (path === "/api/referral" && m === "GET") {
+      const ph = await who(rq, env); if (!ph) return R({ error: "Please log in" }, 401);
+      const a = await getAcct(env, ph); if (!a) return R({ error: "No account" }, 404);
+      const code = await refCodeFor(env, ph);
+      const cfg = rwdCfg(JSON.parse((await env.JUINATURALS.get("state")) || "{}"));
+      const ids = JSON.parse((await env.JUINATURALS.get("rl:" + ph)) || "[]").slice(-100);
+      const friends = (await Promise.all(ids.map((i) => getOrder(env, i)))).filter(Boolean)
+        .sort((x, y) => y.created - x.created)
+        .map((o) => ({ f: maskPh(o.cust.phone), t: o.created, s: o.refDone ? "rewarded" : o.status === "Cancelled" ? "cancelled" : "pending" }));
+      const rewards = (await myRewards(env, (await getAcct(env, ph)) || a)).map(({ created, ...x }) => x);
+      return R({ code, reward: { t: cfg.t, v: cfg.v, min: cfg.min, max: cfg.max }, friends, rewards });
     }
 
     if (path === "/api/profile" && m === "POST") {
@@ -438,6 +553,7 @@ export default {
       if (!o || !STATUS.includes(b.status)) return R({ error: "Bad request" }, 400);
       o.courier = clean(b.courier, 40); o.awb = clean(b.awb, 40); o.url = /^https?:\/\//.test(b.url || "") ? clean(b.url, 300) : "";
       push(o, b.status, [o.courier, o.awb].filter(Boolean).join(" "));
+      if (b.status === "Delivered") await rewardReferrer(env, o);
       await putOrder(env, o);
       return R({ ok: 1 });
     }
