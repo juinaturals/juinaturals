@@ -10,7 +10,7 @@
   ],
   "vars": {
     "WA_PHONE_ID": "1440379469166610",
-    "WA_OTP_TEMPLATE": "jui_otp_1",
+    "WA_OTP_TEMPLATE": "jui_otp1",
     "WA_TEMPLATE_LANG": "en_US"
   }
 }
