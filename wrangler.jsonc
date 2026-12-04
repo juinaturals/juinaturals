@@ -2,6 +2,7 @@
   "name": "juinaturals",
   "main": "worker.js",
   "compatibility_date": "2025-11-22",
+  "keep_vars": true,
   "rules": [
     { "type": "Text", "globs": ["**/*.html"], "fallthrough": true }
   ],
