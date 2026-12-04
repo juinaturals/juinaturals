@@ -7,5 +7,10 @@
   ],
   "kv_namespaces": [
     { "binding": "JUINATURALS", "id": "38f7f1e271bc4643b440d941c2e7991d" }
-  ]
+  ],
+  "vars": {
+    "WA_PHONE_ID": "1440379469166610",
+    "WA_OTP_TEMPLATE": "jui_otp",
+    "WA_TEMPLATE_LANG": "en_US"
+  }
 }
