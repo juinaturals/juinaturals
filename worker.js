@@ -79,21 +79,23 @@ async function releaseStock(env, o) {
   o.released = true;
 }
 
-async function addHold(env, id) {
+async function addHold(env, id, ttl) {
   const h = await kvJ(env, "holds", []);
-  h.push({ id, t: Date.now() });
+  h.push({ id, t: Date.now(), ttl: ttl || HOLD_MS });
   await env.JUINATURALS.put("holds", JSON.stringify(h.slice(-300)));
 }
 
 // Cancels online-payment orders that were never paid and frees their stock.
 async function sweepHolds(env) {
   const h = await kvJ(env, "holds", []);
-  if (!h.length || Date.now() - h[0].t < HOLD_MS) return;
+  if (!h.length) return;
+  const now = Date.now(), life = (x) => x.ttl || HOLD_MS;
+  if (!h.some((x) => now - x.t >= life(x))) return;
   const keep = [];
   for (const x of h) {
-    if (Date.now() - x.t < HOLD_MS) { keep.push(x); continue; }
+    if (now - x.t < life(x)) { keep.push(x); continue; }
     const o = await getOrder(env, x.id);
-    if (!o || o.paid || o.status === "Cancelled") continue;
+    if (!o || o.paid || o.utr || o.status === "Cancelled") continue; // paid, or customer reported a payment: owner decides
     push(o, "Cancelled", "Payment not completed in time. Stock released.");
     o.expired = true;
     await releaseStock(env, o);
@@ -146,7 +148,7 @@ async function who(rq, env) {
 
 const getAcct = async (env, ph) => JSON.parse((await env.JUINATURALS.get("acct:" + ph)) || "null");
 const putAcct = (env, a) => env.JUINATURALS.put("acct:" + a.phone, JSON.stringify(a));
-const pub = (o) => ({ id: o.id, paid: o.paid, status: o.status, items: o.items, cart: o.cart, ship: o.ship, total: o.total, courier: o.courier, awb: o.awb, url: o.url, history: o.history, created: o.created });
+const pub = (o) => ({ id: o.id, paid: o.paid, status: o.status, items: o.items, cart: o.cart, ship: o.ship, total: o.total, courier: o.courier, awb: o.awb, url: o.url, history: o.history, created: o.created, mode: o.rzp ? "rzp" : "manual", utr: o.utr || "" });
 const DEFCP = [{ c: "WELCOME10", t: "p", v: 10, max: 100, min: 299, on: true }, { c: "SAVE50", t: "f", v: 50, min: 499, on: true }];
 
 function quote(st, items, code, extra, stk, szs) {
@@ -162,7 +164,7 @@ function quote(st, items, code, extra, stk, szs) {
       z = zr; unit = +r.p > 0 ? +r.p : pr(+s.p, z);
     } else { z = [50, 100, 250].includes(zr) ? zr : 100; unit = pr(+s.p, z); }
     sub += unit * q;
-    lines.push(`${clean(it.n || it.k, 60)} ${z} g Ã ${q}`);
+    lines.push(`${clean(it.n || it.k, 60)} ${z} g \u00d7 ${q}`);
     cart.push({ k: clean(it.k, 30), z, q });
   }
   if (stk) { // stock check (used when an order is placed)
@@ -385,6 +387,7 @@ export default {
         for (const k in stk) { if (!st[k] || typeof st[k] !== "object") st[k] = {}; st[k].n = stk[k]; }
         const szs = await kvJ(env, "szstock", {});
         for (const k in st) if (st[k] && Array.isArray(st[k].sz)) st[k].sz.forEach((r) => { const v = szs[k] && szs[k][r.z]; if (v === undefined) delete r.n; else r.n = v; });
+        st._pm = env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET ? "rzp" : "manual";
         return R(st);
       }
       if (m === "POST") {
@@ -403,8 +406,8 @@ export default {
         }
         if (Array.isArray(sj._prods)) sj._prods = sj._prods.slice(0, 200).filter((x) => x && KEYRE.test(x.k)).map((x) => ({ k: x.k, n: clean(x.n, 80), i: clean(x.i, 8), c: clean(x.c, 20), h: ni(x.h, 0, 360), p: ni(x.p, 0, 1e6) }));
         if (Array.isArray(sj._cp)) sj._cp = sj._cp.slice(0, 60).map((c) => ({ c: clean(c.c, 20).toUpperCase(), t: c.t === "f" ? "f" : "p", v: ni(c.v, 0, 1e6), min: ni(c.min, 0, 1e6), max: ni(c.max, 0, 1e6), on: !!c.on })).filter((c) => c.c);
-        if (sj._cfg) sj._cfg = { upi: /^[\w.\-]{2,40}@[a-zA-Z]{2,20}$/.test(sj._cfg.upi || "") ? sj._cfg.upi : "", open: sj._cfg.open !== false, msg: clean(sj._cfg.msg, 160), min: ni(sj._cfg.min, 0, 1e6) };
-        if (sj._ui) sj._ui = { ann: clean(sj._ui.ann, 160), heroT: clean(sj._ui.heroT, 120), heroD: clean(sj._ui.heroD, 300), color: /^#[0-9a-f]{6}$/i.test(sj._ui.color || "") ? sj._ui.color : "", wa: /^\d{10,15}$/.test(sj._ui.wa || "") ? sj._ui.wa : "" };
+        if (sj._cfg) sj._cfg = { upn: clean(sj._cfg.upn, 40), bank: { name: clean((sj._cfg.bank || {}).name, 60), acc: /^\d{6,20}$/.test((sj._cfg.bank || {}).acc || "") ? sj._cfg.bank.acc : "", ifsc: /^[A-Za-z]{4}0[A-Za-z0-9]{6}$/.test((sj._cfg.bank || {}).ifsc || "") ? sj._cfg.bank.ifsc.toUpperCase() : "", bank: clean((sj._cfg.bank || {}).bank, 40) }, upi: /^[\w.\-]{2,40}@[a-zA-Z]{2,20}$/.test(sj._cfg.upi || "") ? sj._cfg.upi : "", open: sj._cfg.open !== false, msg: clean(sj._cfg.msg, 160), min: ni(sj._cfg.min, 0, 1e6) };
+        if (sj._ui) sj._ui = { ann: clean(sj._ui.ann, 160), heroT: clean(sj._ui.heroT, 120), heroD: clean(sj._ui.heroD, 300), color: /^#[0-9a-f]{6}$/i.test(sj._ui.color || "") ? sj._ui.color : "", wa: /^\d{10,15}$/.test(sj._ui.wa || "") ? sj._ui.wa : "", video: /^https:\/\/[^\s"'<>]+\.(mp4|webm)(\?[^\s"'<>]*)?$/i.test(sj._ui.video || "") ? sj._ui.video : "", quotes: clean(sj._ui.quotes, 900) };
         if (sj._ref) sj._ref = { t: sj._ref.t === "p" ? "p" : "f", v: ni(sj._ref.v, 0, 1e6), min: ni(sj._ref.min, 0, 1e6), max: ni(sj._ref.max, 0, 1e6) };
         sj._trk = { h: [0, 1, 6, 12, 24, 168].includes(+(sj._trk || {}).h) ? +sj._trk.h : 168 }; // demand tracking interval (hours)
         await env.JUINATURALS.put("state", JSON.stringify(sj));
@@ -664,7 +667,7 @@ export default {
       }
       const ix = JSON.parse((await env.JUINATURALS.get("u:" + ph)) || "[]"); ix.push(id);
       await env.JUINATURALS.put("u:" + ph, JSON.stringify(ix.slice(-300)));
-      if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) { await putOrder(env, o); await demOrder(env, cart); return R({ mode: "manual", id, total: o.total }); }
+      if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) { await putOrder(env, o); await addHold(env, id, 12 * 3600 * 1000); await demOrder(env, cart); return R({ mode: "manual", id, total: o.total }); }
       const r = await fetch("https://api.razorpay.com/v1/orders", {
         method: "POST",
         headers: { authorization: "Basic " + btoa(env.RAZORPAY_KEY_ID + ":" + env.RAZORPAY_KEY_SECRET), "content-type": "application/json" },
@@ -753,6 +756,28 @@ export default {
       await releaseStock(env, o);
       await putOrder(env, o);
       return R({ ok: 1 });
+    }
+
+    // Customer tells us they paid by UPI / bank transfer (owner verifies and marks the order paid).
+    if (path === "/api/paynote" && m === "POST") {
+      const ph = await who(rq, env); if (!ph) return R({ error: "Please log in" }, 401);
+      const b = await rq.json().catch(() => ({})), o = await getOrder(env, clean(b.id, 20));
+      if (!o || o.cust.phone !== ph) return R({ error: "Order not found" }, 404);
+      if (o.paid) return R({ ok: 1 });
+      if (o.status !== "Awaiting payment") return R({ error: "This order is not awaiting payment" }, 400);
+      const u = clean(b.utr, 30).replace(/\s/g, "");
+      if (!/^[A-Za-z0-9]{8,30}$/.test(u)) return R({ error: "Enter the UPI reference / UTR number from your payment app (usually 12 digits)" }, 400);
+      o.utr = u; o.history.push({ s: o.status, t: Date.now(), n: "Customer reported payment, ref " + u });
+      await putOrder(env, o);
+      return R({ ok: 1 });
+    }
+
+    // Re-open the online payment of an unpaid Razorpay order.
+    if (path === "/api/repay" && m === "POST") {
+      const ph = await who(rq, env); if (!ph) return R({ error: "Please log in" }, 401);
+      const b = await rq.json().catch(() => ({})), o = await getOrder(env, clean(b.id, 20));
+      if (!o || o.cust.phone !== ph || !o.rzp || o.paid || o.status !== "Awaiting payment") return R({ error: "This order cannot be paid online now" }, 400);
+      return R({ id: o.id, rzp: o.rzp, key: env.RAZORPAY_KEY_ID, amount: o.total * 100 });
     }
 
     if (path === "/api/track" && m === "GET") {
