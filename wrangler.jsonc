@@ -10,6 +10,7 @@
     { "binding": "JUINATURALS", "id": "38f7f1e271bc4643b440d941c2e7991d" }
   ],
   "vars": {
+    "RAZORPAY_KEY_ID": "rzp_test_U8GCo2tz7sRsQa",
     "WA_PHONE_ID": "1440379469166610",
     "WA_OTP_TEMPLATE": "jui_otp1",
     "WA_TEMPLATE_LANG": "en_US"
