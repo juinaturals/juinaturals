@@ -1,6 +1,6 @@
 import html from "./index.html";
 
-const J = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
+const J = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" };
 const R = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: J });
 
 // Defaults for the four starter products (used until you save in Admin)
@@ -18,9 +18,25 @@ async function hmac(key, msg) {
 }
 
 const same = (a, b) => a.length === b.length && [...a].reduce((x, c, i) => x | (c.charCodeAt(0) ^ b.charCodeAt(i)), 0) === 0;
-const isAdmin = (rq, env) => !!env.ADMIN_PIN && rq.headers.get("x-admin-pin") === env.ADMIN_PIN;
+const isAdmin = (rq, env) => !!env.ADMIN_PIN && same(rq.headers.get("x-admin-pin") || "", env.ADMIN_PIN);
+// Returns a Response to send back when the caller is not the owner, or null when the PIN is right.
+async function adminDeny(rq, env) {
+  if (!env.ADMIN_PIN) return R({ error: "ADMIN_PIN is not set in Cloudflare" }, 401);
+  const ip = rq.headers.get("cf-connecting-ip") || "x", k = "admfail:" + ip;
+  const n = +((await env.JUINATURALS.get(k)) || 0);
+  if (n >= 8) return R({ error: "Too many wrong PIN attempts. Please try again in 15 minutes." }, 429);
+  if (isAdmin(rq, env)) return null;
+  await env.JUINATURALS.put(k, String(n + 1), { expirationTtl: 900 });
+  return R({ error: "Unauthorized" }, 401);
+}
 const getOrder = async (env, id) => JSON.parse((await env.JUINATURALS.get("order:" + id)) || "null");
 const putOrder = (env, o) => env.JUINATURALS.put("order:" + o.id, JSON.stringify(o));
+// Newest-first list of order ids so the admin always sees the latest orders (KV keys are not sorted by time).
+async function ordIdx(env, id) {
+  const ix = JSON.parse((await env.JUINATURALS.get("oidx")) || "[]");
+  ix.push(id);
+  await env.JUINATURALS.put("oidx", JSON.stringify(ix.slice(-1500)));
+}
 const push = (o, s, n) => { o.status = s; o.history.push({ s, t: Date.now(), n: n || "" }); };
 
 async function markPaid(env, o, pid) {
@@ -146,17 +162,26 @@ async function pbk(pin, salt) {
 const goodPin = (p) => /^\d{6}$/.test(p) && !/^(\d)\1{5}$/.test(p) && !"01234567890".includes(p) && !"09876543210".includes(p);
 const locked = async (env, ph) => +((await env.JUINATURALS.get("att:" + ph)) || 0) >= 5;
 const failed = async (env, ph) => env.JUINATURALS.put("att:" + ph, String(+((await env.JUINATURALS.get("att:" + ph)) || 0) + 1), { expirationTtl: 900 });
-const sec = (env) => env.SESSION_SECRET || "jui-naturals-default-secret-change-in-cf";
+// Signing secret. Uses SESSION_SECRET if you set it; otherwise a random one is created once and kept in KV.
+// (The old built-in default was public, so anyone could have forged a login token.)
+let _secCache = "";
+const sec = async (env) => {
+  if (env.SESSION_SECRET) return env.SESSION_SECRET;
+  if (_secCache) return _secCache;
+  let v = await env.JUINATURALS.get("sys:secret");
+  if (!v) { v = hex(crypto.getRandomValues(new Uint8Array(32))); await env.JUINATURALS.put("sys:secret", v); }
+  return (_secCache = v);
+};
 
 async function mkTok(env, ph) {
   const p = ph + "." + (Date.now() + 30 * 864e5);
-  return p + "." + (await hmac(sec(env), p));
+  return p + "." + (await hmac(await sec(env), p));
 }
 
 async function who(rq, env) {
   const [ph, exp, sig] = (rq.headers.get("x-token") || "").split(".");
   if (!ph || !sig || +exp < Date.now()) return null;
-  return same(await hmac(sec(env), ph + "." + exp), sig) ? ph : null;
+  return same(await hmac(await sec(env), ph + "." + exp), sig) ? ph : null;
 }
 
 const getAcct = async (env, ph) => JSON.parse((await env.JUINATURALS.get("acct:" + ph)) || "null");
@@ -202,7 +227,7 @@ function quote(st, items, code, extra, stk, szs) {
     cc = clean(code, 20).toUpperCase();
     const c = extra && extra.c === cc ? extra : (Array.isArray(st._cp) ? st._cp : DEFCP).find((x) => x.on && x.c === cc);
     if (!c) msg = "Invalid coupon code";
-    else if (sub < (c.min || 0)) msg = `Add â¹${c.min - sub} more to use ${c.c}`;
+    else if (sub < (c.min || 0)) msg = `Add \u20b9${c.min - sub} more to use ${c.c}`;
     else disc = c.t === "p" ? Math.min(Math.floor((sub * c.v) / 100), c.max || 1e9) : Math.min(c.v, sub);
   }
   return { sub, disc, msg, cc, lines, cart };
@@ -222,7 +247,7 @@ async function sendMail(env, to, otp) {
         to: [to],
         subject: `Your Jui Naturals OTP: ${otp}`,
         text: `Your Jui Naturals verification OTP is ${otp}. Valid for 10 minutes.`,
-        html: `<div style="font-family:Arial,sans-serif;padding:16px"><h2 style="color:#24543c">Jui Naturals Â· Family Care Pantry</h2><p>Your 6-digit verification OTP is:</p><p style="font-size:30px;font-weight:bold;letter-spacing:6px;color:#143222">${otp}</p><p>Valid for 10 minutes. If you did not request this, please ignore this email.</p></div>`
+        html: `<div style="font-family:Arial,sans-serif;padding:16px"><h2 style="color:#24543c">Jui Naturals \u00b7 Family Care Pantry</h2><p>Your 6-digit verification OTP is:</p><p style="font-size:30px;font-weight:bold;letter-spacing:6px;color:#143222">${otp}</p><p>Valid for 10 minutes. If you did not request this, please ignore this email.</p></div>`
       }),
     });
     return r.ok ? { ok: true } : { err: "Could not send email OTP. Please try again." };
@@ -306,9 +331,9 @@ async function throttle(env, rq, ph) {
 // ===== Refer & Earn =====
 // Referrer gets a single-use reward coupon once their friend's FIRST order is marked Delivered.
 // Change the reward here, or add "_ref": {"t":"p","v":10,"min":299,"max":100} to the saved state.
-const REF_REWARD = { t: "f", v: 50, min: 299, max: 0 }; // t: "f" = flat â¹ off, "p" = % off
+const REF_REWARD = { t: "f", v: 50, min: 299, max: 0 }; // t: "f" = flat \u20b9 off, "p" = % off
 const rwdCfg = (st) => ({ ...REF_REWARD, ...((st && st._ref) || {}) });
-const maskPh = (p) => String(p).slice(0, 2) + "â¢â¢â¢â¢" + String(p).slice(-2);
+const maskPh = (p) => String(p).slice(0, 2) + "\u2022\u2022\u2022\u2022" + String(p).slice(-2);
 const normAddr = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const REAL = ["Order placed", "Packing", "Dispatched", "Delivered"];
 
@@ -316,7 +341,7 @@ async function refCodeFor(env, ph) {
   const a = await getAcct(env, ph);
   if (!a) return "";
   if (a.refCode) return a.refCode;
-  const code = "J" + (await hmac(sec(env), "ref:" + ph)).slice(0, 7).toUpperCase();
+  const code = "J" + (await hmac(await sec(env), "ref:" + ph)).slice(0, 7).toUpperCase();
   await env.JUINATURALS.put("refcode:" + code, ph);
   a.refCode = code;
   await putAcct(env, a);
@@ -395,16 +420,22 @@ export default {
 
     if (path === "/api/state") {
       if (m === "GET") {
+        const full = url.searchParams.has("full");
+        if (full) { const dn = await adminDeny(rq, env); if (dn) return dn; }
         await sweepHolds(env);
         const st = JSON.parse((await env.JUINATURALS.get("state")) || "{}"), stk = await kvJ(env, "stock", {});
         for (const k in stk) { if (!st[k] || typeof st[k] !== "object") st[k] = {}; st[k].n = stk[k]; }
         const szs = await kvJ(env, "szstock", {});
         for (const k in st) if (st[k] && Array.isArray(st[k].sz)) st[k].sz.forEach((r) => { const v = szs[k] && szs[k][r.z]; if (v === undefined) delete r.n; else r.n = v; });
         st._pm = env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET ? "rzp" : "manual";
+        if (!full) { // shoppers never need the bank account or inactive coupons
+          if (st._cfg) { const { bank, ...pubCfg } = st._cfg; st._cfg = pubCfg; }
+          if (Array.isArray(st._cp)) st._cp = st._cp.filter((c) => c && c.on);
+        }
         return R(st);
       }
       if (m === "POST") {
-        if (!isAdmin(rq, env)) return R({ error: "Unauthorized" }, 401);
+        { const dn = await adminDeny(rq, env); if (dn) return dn; }
         if (url.searchParams.has("verify")) return R({ ok: 1 });
         const b = await rq.text();
         if (b.length > 250000) return R({ error: "Too large" }, 413);
@@ -418,8 +449,14 @@ export default {
           }
         }
         if (Array.isArray(sj._prods)) sj._prods = sj._prods.slice(0, 200).filter((x) => x && KEYRE.test(x.k)).map((x) => ({ k: x.k, n: clean(x.n, 80), i: clean(x.i, 8), c: clean(x.c, 20), h: ni(x.h, 0, 360), p: ni(x.p, 0, 1e6) }));
+        const okImg = (u) => typeof u === "string" && u.length < 500 && /^https?:\/\/[^\s"'<>()\\]+$/i.test(u);
+        for (const k in sj) if (KEYRE.test(k) && sj[k] && typeof sj[k] === "object" && !Array.isArray(sj[k])) {
+          const x = sj[k];
+          sj[k] = { a: !!x.a, p: ni(x.p, 0, 1e6), ...(x.m ? { m: ni(x.m, 0, 1e6) } : {}), ...(okImg(x.im) ? { im: x.im } : {}), ...(x.nm ? { nm: clean(x.nm, 80) } : {}), ...(x.ic ? { ic: clean(x.ic, 8) } : {}), ...(x.c ? { c: clean(x.c, 20) } : {}), ...(x.hide ? { hide: true } : {}), ...(x.fe ? { fe: true } : {}), ...(Array.isArray(x.sz) ? { sz: x.sz } : {}) };
+        }
+        if (sj._ship) sj._ship = { pune: ni(sj._ship.pune, 0, 1e5), mh: ni(sj._ship.mh, 0, 1e5), india: ni(sj._ship.india, 0, 1e5), free: ni(sj._ship.free, 0, 1e6) };
         if (Array.isArray(sj._cp)) sj._cp = sj._cp.slice(0, 60).map((c) => ({ c: clean(c.c, 20).toUpperCase(), t: c.t === "f" ? "f" : "p", v: ni(c.v, 0, 1e6), min: ni(c.min, 0, 1e6), max: ni(c.max, 0, 1e6), on: !!c.on })).filter((c) => c.c);
-        if (sj._cfg) sj._cfg = { upn: clean(sj._cfg.upn, 40), bank: { name: clean((sj._cfg.bank || {}).name, 60), acc: /^\d{6,20}$/.test((sj._cfg.bank || {}).acc || "") ? sj._cfg.bank.acc : "", ifsc: /^[A-Za-z]{4}0[A-Za-z0-9]{6}$/.test((sj._cfg.bank || {}).ifsc || "") ? sj._cfg.bank.ifsc.toUpperCase() : "", bank: clean((sj._cfg.bank || {}).bank, 40) }, upi: /^[\w.\-]{2,40}@[a-zA-Z]{2,20}$/.test(sj._cfg.upi || "") ? sj._cfg.upi : "", open: sj._cfg.open !== false, msg: clean(sj._cfg.msg, 160), min: ni(sj._cfg.min, 0, 1e6) };
+        if (sj._cfg) sj._cfg = { upn: clean(sj._cfg.upn, 40), bank: { name: clean((sj._cfg.bank || {}).name, 60), acc: /^\d{6,20}$/.test((sj._cfg.bank || {}).acc || "") ? sj._cfg.bank.acc : "", ifsc: /^[A-Za-z]{4}0[A-Za-z0-9]{6}$/.test((sj._cfg.bank || {}).ifsc || "") ? sj._cfg.bank.ifsc.toUpperCase() : "", bank: clean((sj._cfg.bank || {}).bank, 40) }, upi: /^[\w.\-]{2,40}@[a-zA-Z]{2,20}$/.test(sj._cfg.upi || "") ? sj._cfg.upi : "", open: sj._cfg.open !== false, msg: clean(sj._cfg.msg, 160), min: ni(sj._cfg.min, 0, 1e6), fssai: /^\d{14}$/.test(String(sj._cfg.fssai || "")) ? String(sj._cfg.fssai) : "" };
         if (sj._ui) sj._ui = { ann: clean(sj._ui.ann, 160), heroT: clean(sj._ui.heroT, 120), heroD: clean(sj._ui.heroD, 300), color: /^#[0-9a-f]{6}$/i.test(sj._ui.color || "") ? sj._ui.color : "", wa: /^\d{10,15}$/.test(sj._ui.wa || "") ? sj._ui.wa : "", video: /^https:\/\/[^\s"'<>]+\.(mp4|webm)(\?[^\s"'<>]*)?$/i.test(sj._ui.video || "") ? sj._ui.video : "", quotes: clean(sj._ui.quotes, 900) };
         if (sj._ref) sj._ref = { t: sj._ref.t === "p" ? "p" : "f", v: ni(sj._ref.v, 0, 1e6), min: ni(sj._ref.min, 0, 1e6), max: ni(sj._ref.max, 0, 1e6) };
         sj._trk = { h: [0, 1, 6, 12, 24, 168].includes(+(sj._trk || {}).h) ? +sj._trk.h : 168 }; // demand tracking interval (hours)
@@ -431,7 +468,7 @@ export default {
 
     // Admin: set or top up stock.  { set: { key: number | null }, add: { key: number } }
     if (path === "/api/stock" && m === "POST") {
-      if (!isAdmin(rq, env)) return R({ error: "Unauthorized" }, 401);
+      { const dn = await adminDeny(rq, env); if (dn) return dn; }
       const b = await rq.json().catch(() => null);
       if (!b) return R({ error: "Bad request" }, 400);
       const stk = await kvJ(env, "stock", {});
@@ -489,7 +526,7 @@ export default {
 
     // Admin: demand report.  GET /api/demand?days=7   POST /api/demand?reset=1
     if (path === "/api/demand") {
-      if (!isAdmin(rq, env)) return R({ error: "Unauthorized" }, 401);
+      { const dn = await adminDeny(rq, env); if (dn) return dn; }
       if (m === "POST" && url.searchParams.has("reset")) { await env.JUINATURALS.delete("dem"); return R({ ok: 1 }); }
       if (m !== "GET") return R({ error: "Method not allowed" }, 405);
       const days = Math.min(Math.max(parseInt(url.searchParams.get("days")) || 7, 1), 30), cut = istDay(Date.now() - (days - 1) * 864e5);
@@ -540,7 +577,7 @@ export default {
       if (waRes.ok) {
         await env.JUINATURALS.put(
           "otp:" + ph,
-          JSON.stringify({ ch: "whatsapp", em: targetEmail, h: await hmac(sec(env), ph + ":" + otp), n: 0 }),
+          JSON.stringify({ ch: "whatsapp", em: targetEmail, h: await hmac(await sec(env), ph + ":" + otp), n: 0 }),
           { expirationTtl: 600 }
         );
         return R({
@@ -563,7 +600,7 @@ export default {
 
         await env.JUINATURALS.put(
           "otp:" + ph,
-          JSON.stringify({ ch: "email", em: targetEmail, h: await hmac(sec(env), ph + ":" + otp), n: 0 }),
+          JSON.stringify({ ch: "email", em: targetEmail, h: await hmac(await sec(env), ph + ":" + otp), n: 0 }),
           { expirationTtl: 600 }
         );
         return R({
@@ -599,7 +636,7 @@ export default {
         await env.JUINATURALS.delete(key);
         return R({ error: "Too many wrong attempts. Please request a new OTP." }, 429);
       }
-      if (!same(rec.h, await hmac(sec(env), ph + ":" + code))) {
+      if (!same(rec.h, await hmac(await sec(env), ph + ":" + code))) {
         rec.n++;
         await env.JUINATURALS.put(key, JSON.stringify(rec), { expirationTtl: 600 });
         return R({ error: "Incorrect OTP. Please check and try again." }, 401);
@@ -657,10 +694,14 @@ export default {
       if (q.err) return R({ error: q.err }, 409);
       if (b.code && q.msg) return R({ error: q.msg }, 400);
       const { sub, lines, cart } = q, c = { ...SH, ...(st._ship || {}) };
-      if (st._cfg && +st._cfg.min > 0 && sub < +st._cfg.min) return R({ error: "Minimum order value is â¹" + st._cfg.min }, 400);
+      if (st._cfg && +st._cfg.min > 0 && sub < +st._cfg.min) return R({ error: "Minimum order value is \u20b9" + st._cfg.min }, 400);
       const net = Math.round(sub - q.disc), ship = net >= (+c.free || 0) ? 0 : Math.round(+c[zone(cu.pin)] || 0);
       if (!(net + ship >= 1)) return R({ error: "Your order total could not be calculated. Please refresh the page and try again." }, 400);
-      const id = "JN" + Date.now().toString(36).toUpperCase().slice(-6) + Math.random().toString(36).slice(2, 4).toUpperCase();
+      let id = "";
+      for (let tries = 0; tries < 6; tries++) {
+        id = "JN" + Date.now().toString(36).toUpperCase().slice(-6) + Math.random().toString(36).slice(2, 4).toUpperCase();
+        if (!(await env.JUINATURALS.get("order:" + id))) break;
+      }
       const o = { id, cust: cu, items: lines, cart, sub, ship, disc: q.disc, code: q.cc, total: net + ship, paid: false, status: "", history: [], created: Date.now() };
       push(o, "Awaiting payment");
       const hold = await takeStock(env, cart); // reserve the packs for this order
@@ -681,6 +722,7 @@ export default {
       }
       const ix = JSON.parse((await env.JUINATURALS.get("u:" + ph)) || "[]"); ix.push(id);
       await env.JUINATURALS.put("u:" + ph, JSON.stringify(ix.slice(-300)));
+      await ordIdx(env, id);
       if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) { await putOrder(env, o); await addHold(env, id, 12 * 3600 * 1000); await demOrder(env, cart); return R({ mode: "manual", id, total: o.total }); }
       let rz = {}, rzOk = false;
       try {
@@ -774,7 +816,9 @@ export default {
       a.name = clean(b.name, 60) || a.name;
       const newEm = clean(b.email, 80).toLowerCase();
       if (EMAIL.test(newEm)) a.email = newEm;
-      a.addrs = (Array.isArray(b.addrs) ? b.addrs : []).slice(0, 5).map((x) => ({ addr: clean(x.addr, 250), pin: clean(x.pin, 6) })).filter((x) => x.addr);
+      const na = (Array.isArray(b.addrs) ? b.addrs : []).slice(0, 5).map((x) => ({ addr: clean(x.addr, 250), pin: clean(x.pin, 6) })).filter((x) => x.addr);
+      if (na.some((x) => !/^\d{6}$/.test(x.pin))) return R({ error: "Each address needs a 6-digit pincode" }, 400);
+      a.addrs = na;
       await putAcct(env, a);
       return R({ ok: 1, profile: { name: a.name, email: a.email, phone: a.phone, addrs: a.addrs } });
     }
@@ -784,7 +828,8 @@ export default {
       const b = await rq.json().catch(() => ({})), o = await getOrder(env, clean(b.id, 20));
       if (!o || o.cust.phone !== ph) return R({ error: "Order not found" }, 404);
       if (!CANCELABLE.includes(o.status)) return R({ error: "This order is already packed or shipped. Please WhatsApp us." }, 400);
-      if (o.paid && o.pid) {
+      const online = !!(o.paid && o.rzp && o.pid && o.pid !== "manual" && env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET);
+      if (online) {
         const r = await fetch(`https://api.razorpay.com/v1/payments/${o.pid}/refund`, {
           method: "POST",
           headers: { authorization: rzAuth(env), "content-type": "application/json" },
@@ -792,7 +837,7 @@ export default {
         });
         if (!r.ok) return R({ error: "Refund could not be started. Please WhatsApp us." }, 502);
       }
-      push(o, "Cancelled", o.paid ? "Refund initiated by customer cancellation" : "Cancelled by customer");
+      push(o, "Cancelled", o.paid ? (online ? "Refund initiated by customer cancellation" : "Cancelled by customer after payment. Owner to refund manually") : "Cancelled by customer");
       await releaseStock(env, o);
       await putOrder(env, o);
       return R({ ok: 1 });
@@ -825,20 +870,34 @@ export default {
     }
 
     if (path === "/api/track" && m === "GET") {
+      const tk = "trkf:" + (rq.headers.get("cf-connecting-ip") || "x"), tn = +((await env.JUINATURALS.get(tk)) || 0);
+      if (tn >= 15) return R({ error: "Too many attempts. Please try again in an hour." }, 429);
       const o = await getOrder(env, clean(url.searchParams.get("id"), 20).toUpperCase());
-      if (!o || o.cust.phone !== clean(url.searchParams.get("phone"), 10)) return R({ error: "Order not found. Check the order ID and mobile number." }, 404);
+      if (!o || o.cust.phone !== clean(url.searchParams.get("phone"), 10)) {
+        await env.JUINATURALS.put(tk, String(tn + 1), { expirationTtl: 3600 });
+        return R({ error: "Order not found. Check the order ID and mobile number." }, 404);
+      }
       return R({ id: o.id, paid: o.paid, status: o.status, items: o.items, ship: o.ship, total: o.total, courier: o.courier, awb: o.awb, url: o.url, history: o.history, utr: o.utr || "", created: o.created });
     }
 
     if (path === "/api/orders" && m === "GET") {
-      if (!isAdmin(rq, env)) return R({ error: "Unauthorized" }, 401);
-      const { keys } = await env.JUINATURALS.list({ prefix: "order:", limit: Math.min(Math.max(parseInt(url.searchParams.get("limit")) || 100, 1), 300) });
-      const all = (await Promise.all(keys.map((k) => env.JUINATURALS.get(k.name).then(JSON.parse)))).filter(Boolean);
-      return R(all.sort((a, b) => b.created - a.created).map(({ newAcct, ...x }) => x));
+      { const dn = await adminDeny(rq, env); if (dn) return dn; }
+      const lim = Math.min(Math.max(parseInt(url.searchParams.get("limit")) || 100, 1), 300);
+      let ids = JSON.parse((await env.JUINATURALS.get("oidx")) || "[]").reverse().slice(0, 400);
+      if (ids.length < 400) { // orders created before the index existed
+        const seen = new Set(ids); let cursor;
+        for (let i = 0; i < 5; i++) {
+          const l = await env.JUINATURALS.list({ prefix: "order:", cursor, limit: 1000 });
+          for (const k of l.keys) { const x = k.name.slice(6); if (!seen.has(x)) { seen.add(x); ids.push(x); } }
+          if (l.list_complete) break; cursor = l.cursor;
+        }
+      }
+      const all = (await Promise.all(ids.slice(0, 300).map((i) => getOrder(env, i)))).filter(Boolean);
+      return R(all.sort((a, b) => b.created - a.created).slice(0, lim).map(({ newAcct, ...x }) => x));
     }
 
     if (path === "/api/status" && m === "POST") {
-      if (!isAdmin(rq, env)) return R({ error: "Unauthorized" }, 401);
+      { const dn = await adminDeny(rq, env); if (dn) return dn; }
       const b = await rq.json().catch(() => null);
       const o = b && (await getOrder(env, clean(b.id, 20)));
       if (!o || !STATUS.includes(b.status)) return R({ error: "Bad request" }, 400);
@@ -857,7 +916,7 @@ export default {
     }
 
     if (path === "/" || path === "/index.html")
-      return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60" } });
+      return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60", "x-content-type-options": "nosniff", "x-frame-options": "SAMEORIGIN", "referrer-policy": "strict-origin-when-cross-origin" } });
     return new Response("Not found", { status: 404 });
   },
 };
