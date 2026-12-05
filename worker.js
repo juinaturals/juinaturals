@@ -100,6 +100,7 @@ async function takeStock(env, cart, force) {
 // Gives the reserved packs back. Safe to call twice; only orders that actually reserved stock are touched.
 async function releaseStock(env, o) {
   if (!o.held || o.released) return;
+  if (o.wal && !o.walBack) { const wa = await getAcct(env, o.cust.phone); if (wa) { wa.wallet = (wa.wallet || 0) + o.wal; await putAcct(env, wa); } o.walBack = true; }
   const stk = await kvJ(env, "stock", {}), szs = await kvJ(env, "szstock", {}), nd = needOf(o.cart), nz = needZ(o.cart);
   for (const k in nd) if (stk[k] !== undefined) stk[k] += nd[k];
   for (const k in nz) for (const z in nz[k]) if (szs[k] && szs[k][z] !== undefined) szs[k][z] += nz[k][z];
@@ -222,7 +223,11 @@ function quote(st, items, code, extra, stk, szs) {
       return { err: l <= 0 ? nm + " (" + z + " g) is out of stock. Please remove it from your cart." : "Only " + l + " left of " + nm + " (" + z + " g). Please reduce the quantity." };
     }
   }
-  let disc = 0, msg = "", cc = "";
+  let disc = 0, msg = "", cc = "", bulk = 0;
+  { // "Buy N packs, save P%" automatic discount (set in Admin > Offers)
+    const T = st._tier || {}, nq = cart.reduce((a, x) => a + x.q, 0);
+    if (+T.q > 0 && +T.p > 0 && nq >= +T.q) bulk = Math.floor((sub * Math.min(+T.p, 50)) / 100);
+  }
   if (code) {
     cc = clean(code, 20).toUpperCase();
     const c = extra && extra.c === cc ? extra : (Array.isArray(st._cp) ? st._cp : DEFCP).find((x) => x.on && x.c === cc);
@@ -230,7 +235,8 @@ function quote(st, items, code, extra, stk, szs) {
     else if (sub < (c.min || 0)) msg = `Add \u20b9${c.min - sub} more to use ${c.c}`;
     else disc = c.t === "p" ? Math.min(Math.floor((sub * c.v) / 100), c.max || 1e9) : Math.min(c.v, sub);
   }
-  return { sub, disc, msg, cc, lines, cart };
+  if (disc + bulk > sub) disc = Math.max(0, sub - bulk);
+  return { sub, disc, bulk, msg, cc, lines, cart };
 }
 
 const otp6 = () => String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
@@ -456,8 +462,12 @@ export default {
         }
         if (sj._ship) sj._ship = { pune: ni(sj._ship.pune, 0, 1e5), mh: ni(sj._ship.mh, 0, 1e5), india: ni(sj._ship.india, 0, 1e5), free: ni(sj._ship.free, 0, 1e6) };
         if (Array.isArray(sj._cp)) sj._cp = sj._cp.slice(0, 60).map((c) => ({ c: clean(c.c, 20).toUpperCase(), t: c.t === "f" ? "f" : "p", v: ni(c.v, 0, 1e6), min: ni(c.min, 0, 1e6), max: ni(c.max, 0, 1e6), on: !!c.on })).filter((c) => c.c);
-        if (sj._cfg) sj._cfg = { upn: clean(sj._cfg.upn, 40), bank: { name: clean((sj._cfg.bank || {}).name, 60), acc: /^\d{6,20}$/.test((sj._cfg.bank || {}).acc || "") ? sj._cfg.bank.acc : "", ifsc: /^[A-Za-z]{4}0[A-Za-z0-9]{6}$/.test((sj._cfg.bank || {}).ifsc || "") ? sj._cfg.bank.ifsc.toUpperCase() : "", bank: clean((sj._cfg.bank || {}).bank, 40) }, upi: /^[\w.\-]{2,40}@[a-zA-Z]{2,20}$/.test(sj._cfg.upi || "") ? sj._cfg.upi : "", open: sj._cfg.open !== false, msg: clean(sj._cfg.msg, 160), min: ni(sj._cfg.min, 0, 1e6), fssai: /^\d{14}$/.test(String(sj._cfg.fssai || "")) ? String(sj._cfg.fssai) : "" };
+        if (sj._cfg) sj._cfg = { upn: clean(sj._cfg.upn, 40), bank: { name: clean((sj._cfg.bank || {}).name, 60), acc: /^\d{6,20}$/.test((sj._cfg.bank || {}).acc || "") ? sj._cfg.bank.acc : "", ifsc: /^[A-Za-z]{4}0[A-Za-z0-9]{6}$/.test((sj._cfg.bank || {}).ifsc || "") ? sj._cfg.bank.ifsc.toUpperCase() : "", bank: clean((sj._cfg.bank || {}).bank, 40) }, upi: /^[\w.\-]{2,40}@[a-zA-Z]{2,20}$/.test(sj._cfg.upi || "") ? sj._cfg.upi : "", open: sj._cfg.open !== false, msg: clean(sj._cfg.msg, 160), min: ni(sj._cfg.min, 0, 1e6), fssai: /^\d{14}$/.test(String(sj._cfg.fssai || "")) ? String(sj._cfg.fssai) : "", packed: clean(sj._cfg.packed, 40) };
         if (sj._ui) sj._ui = { ann: clean(sj._ui.ann, 160), heroT: clean(sj._ui.heroT, 120), heroD: clean(sj._ui.heroD, 300), color: /^#[0-9a-f]{6}$/i.test(sj._ui.color || "") ? sj._ui.color : "", wa: /^\d{10,15}$/.test(sj._ui.wa || "") ? sj._ui.wa : "", video: /^https:\/\/[^\s"'<>]+\.(mp4|webm)(\?[^\s"'<>]*)?$/i.test(sj._ui.video || "") ? sj._ui.video : "", quotes: clean(sj._ui.quotes, 900) };
+        if (sj._det && typeof sj._det === "object") { const D2 = {}; for (const k of Object.keys(sj._det).slice(0, 200)) { const x = sj._det[k]; if (KEYRE.test(k) && x && typeof x === "object") D2[k] = { i: clean(x.i, 300), s: clean(x.s, 120), u: clean(x.u, 300) }; } sj._det = D2; }
+        sj._wal = { p: ni((sj._wal || {}).p, 0, 25) }; sj._sub = { p: ni((sj._sub || {}).p, 0, 25) }; sj._rv = clean(sj._rv, 900);
+        if (sj._fg) sj._fg = { min: ni(sj._fg.min, 0, 1e6), t: clean(sj._fg.t, 80) };
+        if (sj._tier) sj._tier = { q: ni(sj._tier.q, 0, 50), p: ni(sj._tier.p, 0, 50) };
         if (sj._ref) sj._ref = { t: sj._ref.t === "p" ? "p" : "f", v: ni(sj._ref.v, 0, 1e6), min: ni(sj._ref.min, 0, 1e6), max: ni(sj._ref.max, 0, 1e6) };
         sj._trk = { h: [0, 1, 6, 12, 24, 168].includes(+(sj._trk || {}).h) ? +sj._trk.h : 168 }; // demand tracking interval (hours)
         await env.JUINATURALS.put("state", JSON.stringify(sj));
@@ -545,13 +555,30 @@ export default {
       return R({ days, agg, cart, carts, miss, stock: await kvJ(env, "stock", {}), since: dem.since || "" });
     }
 
+    // Back-in-stock requests.  POST {k, ph} (public) saves one; GET (admin) lists; POST {clear: k} (admin) empties one product.
+    if (path === "/api/notify") {
+      if (m === "GET") { const dn = await adminDeny(rq, env); if (dn) return dn; return R(await kvJ(env, "nfy", {})); }
+      if (m !== "POST") return R({ error: "Method not allowed" }, 405);
+      const b = await rq.json().catch(() => null);
+      if (!b) return R({ error: "Bad request" }, 400);
+      const nf = await kvJ(env, "nfy", {});
+      if (b.clear) { const dn = await adminDeny(rq, env); if (dn) return dn; if (KEYRE.test(String(b.clear))) delete nf[b.clear]; await env.JUINATURALS.put("nfy", JSON.stringify(nf)); return R({ ok: 1 }); }
+      const k = String(b.k || ""), ph = String(b.ph || "").replace(/\D/g, "").slice(-10);
+      if (!KEYRE.test(k) || !/^[6-9]\d{9}$/.test(ph)) return R({ error: "Please enter a valid 10-digit mobile number" }, 400);
+      const L = nf[k] || [];
+      if (!L.includes(ph)) L.push(ph);
+      nf[k] = L.slice(-500);
+      await env.JUINATURALS.put("nfy", JSON.stringify(nf));
+      return R({ ok: 1 });
+    }
+
     if (path === "/api/quote" && m === "POST") {
       const b = await rq.json().catch(() => ({})), st = JSON.parse((await env.JUINATURALS.get("state")) || "{}");
       const ex = await rwdFor(env, b.code, await who(rq, env));
       if (ex && ex.err) return R({ ok: false, msg: ex.err });
       const q = quote(st, b.items, b.code, ex);
       if (q.err) return R({ ok: false, msg: q.err });
-      return R(q.disc ? { ok: true, disc: q.disc } : { ok: false, msg: q.msg || "Coupon not applicable" });
+      return R(q.disc ? { ok: true, disc: q.disc, bulk: q.bulk } : { ok: false, msg: q.msg || "Coupon not applicable" });
     }
 
     /**
@@ -695,18 +722,22 @@ export default {
       if (b.code && q.msg) return R({ error: q.msg }, 400);
       const { sub, lines, cart } = q, c = { ...SH, ...(st._ship || {}) };
       if (st._cfg && +st._cfg.min > 0 && sub < +st._cfg.min) return R({ error: "Minimum order value is \u20b9" + st._cfg.min }, 400);
-      const net = Math.round(sub - q.disc), ship = net >= (+c.free || 0) ? 0 : Math.round(+c[zone(cu.pin)] || 0);
+      const xs = b.subs && +(st._sub || {}).p > 0 ? Math.floor((sub * Math.min(+st._sub.p, 50)) / 100) : 0, net = Math.max(0, Math.round(sub - q.disc - (q.bulk || 0) - xs)), ship = net >= (+c.free || 0) ? 0 : Math.round(+c[zone(cu.pin)] || 0);
+      const wal = b.wal && +acct.wallet > 0 ? Math.min(Math.floor(acct.wallet), Math.max(0, net - 1)) : 0;
       if (!(net + ship >= 1)) return R({ error: "Your order total could not be calculated. Please refresh the page and try again." }, 400);
       let id = "";
       for (let tries = 0; tries < 6; tries++) {
         id = "JN" + Date.now().toString(36).toUpperCase().slice(-6) + Math.random().toString(36).slice(2, 4).toUpperCase();
         if (!(await env.JUINATURALS.get("order:" + id))) break;
       }
-      const o = { id, cust: cu, items: lines, cart, sub, ship, disc: q.disc, code: q.cc, total: net + ship, paid: false, status: "", history: [], created: Date.now() };
+      const o = { id, cust: cu, items: lines, cart, sub, ship, disc: q.disc + (q.bulk || 0) + xs, bulk: q.bulk || 0, subs: xs > 0, wal, code: q.cc, total: net + ship - wal, paid: false, status: "", history: [], created: Date.now() };
+      if (b.gm) o.gm = clean(b.gm, 200);
+      { const F = st._fg || {}; if (+F.min > 0 && F.t && net >= +F.min) o.fg = clean(F.t, 80); }
       push(o, "Awaiting payment");
       const hold = await takeStock(env, cart); // reserve the packs for this order
       if (hold.err) return R({ error: hold.err }, 409);
       o.held = true;
+      if (wal) { acct.wallet = Math.floor(acct.wallet) - wal; await putAcct(env, acct); }
       if (ex) {
         o.rcode = ex.c;
         const rr = await rwdRec(env, ex.c);
@@ -723,7 +754,7 @@ export default {
       const ix = JSON.parse((await env.JUINATURALS.get("u:" + ph)) || "[]"); ix.push(id);
       await env.JUINATURALS.put("u:" + ph, JSON.stringify(ix.slice(-300)));
       await ordIdx(env, id);
-      if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) { await putOrder(env, o); await addHold(env, id, 12 * 3600 * 1000); await demOrder(env, cart); return R({ mode: "manual", id, total: o.total }); }
+      if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) { await putOrder(env, o); await addHold(env, id, 12 * 3600 * 1000); await demOrder(env, cart); return R({ mode: "manual", id, total: o.total, wal: o.wal || 0 }); }
       let rz = {}, rzOk = false;
       try {
         const r = await fetch("https://api.razorpay.com/v1/orders", {
@@ -741,7 +772,7 @@ export default {
       await env.JUINATURALS.put("rz:" + rz.id, id);
       await addHold(env, id);
       await demOrder(env, cart);
-      return R({ id, rzp: rz.id, key: env.RAZORPAY_KEY_ID, amount: toPaise(o.total), total: o.total });
+      return R({ id, rzp: rz.id, key: env.RAZORPAY_KEY_ID, amount: toPaise(o.total), total: o.total, wal: o.wal || 0 });
     }
 
     if (path === "/api/verify" && m === "POST") {
@@ -793,7 +824,7 @@ export default {
       const cut = Date.now() - 4 * 365 * 864e5;
       const os = (await Promise.all(ix.map((i) => getOrder(env, i)))).filter((o) => o && o.created > cut).sort((x, y) => y.created - x.created).map(pub);
       const rewards = (await myRewards(env, a)).filter((r) => !r.used).map(({ used, created, ...x }) => x);
-      return R({ profile: { name: a.name, email: a.email, phone: a.phone, addrs: a.addrs || [] }, orders: os, rewards });
+      return R({ profile: { name: a.name, email: a.email, phone: a.phone, addrs: a.addrs || [] }, orders: os, rewards, wallet: Math.floor(a.wallet || 0) });
     }
 
     if (path === "/api/referral" && m === "GET") {
@@ -866,7 +897,7 @@ export default {
       const ph = await who(rq, env); if (!ph) return R({ error: "Please log in" }, 401);
       const b = await rq.json().catch(() => ({})), o = await getOrder(env, clean(b.id, 20));
       if (!o || o.cust.phone !== ph || !o.rzp || o.paid || o.status !== "Awaiting payment") return R({ error: "This order cannot be paid online now" }, 400);
-      return R({ id: o.id, rzp: o.rzp, key: env.RAZORPAY_KEY_ID, amount: toPaise(o.total), total: o.total });
+      return R({ id: o.id, rzp: o.rzp, key: env.RAZORPAY_KEY_ID, amount: toPaise(o.total), total: o.total, wal: o.wal || 0 });
     }
 
     if (path === "/api/track" && m === "GET") {
@@ -911,6 +942,11 @@ export default {
         if (h.short.length) { const last = o.history[o.history.length - 1]; last.n = (last.n + " Stock short for: " + h.short.join(", ")).trim(); }
       }
       if (b.status === "Delivered") await rewardReferrer(env, o);
+      if (b.status === "Delivered" && o.paid && !o.cbDone) {
+        const wp = +((JSON.parse((await env.JUINATURALS.get("state")) || "{}"))._wal || {}).p || 0, cb = Math.floor(Math.max(0, (o.sub || 0) - (o.disc || 0) - (o.wal || 0)) * wp / 100);
+        if (cb > 0) { const wa = await getAcct(env, o.cust.phone); if (wa) { wa.wallet = (wa.wallet || 0) + cb; await putAcct(env, wa); o.cb = cb; } }
+        o.cbDone = true;
+      }
       await putOrder(env, o);
       return R({ ok: 1 });
     }
