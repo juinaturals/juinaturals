@@ -36,6 +36,19 @@ async function markPaid(env, o, pid) {
   await putOrder(env, o);
 }
 
+// Server-to-server check that a Razorpay payment really belongs to this order and is paid in full.
+async function rzConfirm(env, o, pid) {
+  try {
+    const r = await fetch("https://api.razorpay.com/v1/payments/" + encodeURIComponent(pid), { headers: { authorization: rzAuth(env) } });
+    const p = await r.json().catch(() => ({}));
+    return r.ok && p.order_id === o.rzp && p.status === "captured" && p.amount === toPaise(o.total);
+  } catch (e) { return false; }
+}
+
+// Razorpay needs a whole number of paise. Never send a fractional or zero amount.
+const toPaise = (n) => Math.round(Number(n) * 100);
+const rzAuth = (env) => "Basic " + btoa(env.RAZORPAY_KEY_ID + ":" + env.RAZORPAY_KEY_SECRET);
+
 const clean = (v, n) => String(v ?? "").replace(/[<>]/g, "").trim().slice(0, n);
 const enc = new TextEncoder();
 
@@ -48,46 +61,54 @@ const HOLD_MS = 30 * 60 * 1000;
 const kvJ = async (env, k, d) => JSON.parse((await env.JUINATURALS.get(k)) || "null") ?? d;
 const needOf = (cart) => { const n = {}; for (const c of cart || []) n[c.k] = (n[c.k] || 0) + c.q; return n; };
 
+const needZ = (cart) => { const n = {}; for (const c of cart || []) { const o = (n[c.k] ||= {}); o[c.z] = (o[c.z] || 0) + c.q; } return n; };
+const szRows = (s) => (s && Array.isArray(s.sz) ? s.sz.filter((r) => r && r.z > 0) : []);
+
 // force=true takes whatever is possible (never below 0) and reports the short products instead of failing.
+// Two stock levels: "stock" (packs per product, all sizes) and "szstock" (packs per product and size).
 async function takeStock(env, cart, force) {
-  const stk = await kvJ(env, "stock", {}), nd = needOf(cart), short = [];
-  if (!Object.keys(nd).some((k) => stk[k] !== undefined)) return { ok: true, short }; // nothing here is tracked
-  for (const k in nd) if (stk[k] !== undefined && nd[k] > stk[k]) short.push(k);
-  if (short.length && !force) {
-    const k = short[0];
-    return { err: stk[k] <= 0 ? "Sorry, " + k + " just went out of stock. Please remove it from your cart." : "Only " + stk[k] + " left of " + k + ". Please reduce the quantity." };
-  }
+  const stk = await kvJ(env, "stock", {}), szs = await kvJ(env, "szstock", {}), nd = needOf(cart), nz = needZ(cart), short = [];
+  const trk = Object.keys(nd).some((k) => stk[k] !== undefined) || Object.keys(nz).some((k) => Object.keys(nz[k]).some((z) => szs[k] && szs[k][z] !== undefined));
+  if (!trk) return { ok: true, short };
+  let msg = "";
+  for (const k in nd) if (stk[k] !== undefined && nd[k] > stk[k]) { short.push(k); msg ||= stk[k] <= 0 ? "Sorry, " + k + " just went out of stock. Please remove it from your cart." : "Only " + stk[k] + " left of " + k + ". Please reduce the quantity."; }
+  for (const k in nz) for (const z in nz[k]) { const l = szs[k] && szs[k][z]; if (l !== undefined && nz[k][z] > l) { short.push(k + " " + z + "g"); msg ||= l <= 0 ? "Sorry, " + k + " " + z + " g just went out of stock. Please remove it from your cart." : "Only " + l + " left of " + k + " " + z + " g. Please reduce the quantity."; } }
+  if (short.length && !force) return { err: msg };
   for (const k in nd) if (stk[k] !== undefined) stk[k] = Math.max(0, stk[k] - nd[k]);
+  for (const k in nz) for (const z in nz[k]) if (szs[k] && szs[k][z] !== undefined) szs[k][z] = Math.max(0, szs[k][z] - nz[k][z]);
   await env.JUINATURALS.put("stock", JSON.stringify(stk));
+  await env.JUINATURALS.put("szstock", JSON.stringify(szs));
   return { ok: true, short };
 }
 
 // Gives the reserved packs back. Safe to call twice; only orders that actually reserved stock are touched.
 async function releaseStock(env, o) {
   if (!o.held || o.released) return;
-  const stk = await kvJ(env, "stock", {}), nd = needOf(o.cart);
-  if (Object.keys(nd).some((k) => stk[k] !== undefined)) {
-    for (const k in nd) if (stk[k] !== undefined) stk[k] += nd[k];
-    await env.JUINATURALS.put("stock", JSON.stringify(stk));
-  }
+  const stk = await kvJ(env, "stock", {}), szs = await kvJ(env, "szstock", {}), nd = needOf(o.cart), nz = needZ(o.cart);
+  for (const k in nd) if (stk[k] !== undefined) stk[k] += nd[k];
+  for (const k in nz) for (const z in nz[k]) if (szs[k] && szs[k][z] !== undefined) szs[k][z] += nz[k][z];
+  await env.JUINATURALS.put("stock", JSON.stringify(stk));
+  await env.JUINATURALS.put("szstock", JSON.stringify(szs));
   o.released = true;
 }
 
-async function addHold(env, id) {
+async function addHold(env, id, ttl) {
   const h = await kvJ(env, "holds", []);
-  h.push({ id, t: Date.now() });
+  h.push({ id, t: Date.now(), ttl: ttl || HOLD_MS });
   await env.JUINATURALS.put("holds", JSON.stringify(h.slice(-300)));
 }
 
 // Cancels online-payment orders that were never paid and frees their stock.
 async function sweepHolds(env) {
   const h = await kvJ(env, "holds", []);
-  if (!h.length || Date.now() - h[0].t < HOLD_MS) return;
+  if (!h.length) return;
+  const now = Date.now(), life = (x) => x.ttl || HOLD_MS;
+  if (!h.some((x) => now - x.t >= life(x))) return;
   const keep = [];
   for (const x of h) {
-    if (Date.now() - x.t < HOLD_MS) { keep.push(x); continue; }
+    if (now - x.t < life(x)) { keep.push(x); continue; }
     const o = await getOrder(env, x.id);
-    if (!o || o.paid || o.status === "Cancelled") continue;
+    if (!o || o.paid || o.utr || o.status === "Cancelled") continue; // paid, or customer reported a payment: owner decides
     push(o, "Cancelled", "Payment not completed in time. Stock released.");
     o.expired = true;
     await releaseStock(env, o);
@@ -140,17 +161,23 @@ async function who(rq, env) {
 
 const getAcct = async (env, ph) => JSON.parse((await env.JUINATURALS.get("acct:" + ph)) || "null");
 const putAcct = (env, a) => env.JUINATURALS.put("acct:" + a.phone, JSON.stringify(a));
-const pub = (o) => ({ id: o.id, paid: o.paid, status: o.status, items: o.items, cart: o.cart, ship: o.ship, total: o.total, courier: o.courier, awb: o.awb, url: o.url, history: o.history, created: o.created });
+const pub = (o) => ({ id: o.id, paid: o.paid, status: o.status, items: o.items, cart: o.cart, ship: o.ship, total: o.total, courier: o.courier, awb: o.awb, url: o.url, history: o.history, created: o.created, mode: o.rzp ? "rzp" : "manual", utr: o.utr || "", pid: o.paid ? o.pid || "" : "", to: o.cust ? o.cust.addr + ", " + o.cust.pin : "" });
 const DEFCP = [{ c: "WELCOME10", t: "p", v: 10, max: 100, min: 299, on: true }, { c: "SAVE50", t: "f", v: 50, min: 499, on: true }];
 
-function quote(st, items, code, extra, stk) {
+function quote(st, items, code, extra, stk, szs) {
   let sub = 0; const lines = [], cart = [];
   for (const it of (Array.isArray(items) ? items : []).slice(0, 40)) {
     const s = st[it.k] || (DEF[it.k] ? { a: true, p: DEF[it.k] } : null);
-    if (!s || !s.a) return { err: "An item in your cart is not available right now" };
-    const z = [50, 100, 250].includes(+it.z) ? +it.z : 100, q = Math.min(Math.max(parseInt(it.q) || 1, 1), 20);
-    sub += pr(+s.p, z) * q;
-    lines.push(`${clean(it.n || it.k, 60)} ${z} g Ã ${q}`);
+    if (!s || !s.a || s.hide) return { err: "An item in your cart is not available right now" };
+    const rows = szRows(s), zr = Math.floor(+it.z), q = Math.min(Math.max(parseInt(it.q) || 1, 1), 20);
+    let z, unit;
+    if (rows.length) {
+      const r = rows.find((x) => x.z === zr && x.a !== false);
+      if (!r) return { err: "A pack size in your cart is no longer available. Please remove it and add it again." };
+      z = zr; unit = Math.round(+r.p > 0 ? +r.p : pr(+s.p, z));
+    } else { z = [50, 100, 250].includes(zr) ? zr : 100; unit = Math.round(pr(+s.p, z)); }
+    sub += unit * q;
+    lines.push(`${clean(it.n || it.k, 60)} ${z} g \u00d7 ${q}`);
     cart.push({ k: clean(it.k, 30), z, q });
   }
   if (stk) { // stock check (used when an order is placed)
@@ -159,6 +186,15 @@ function quote(st, items, code, extra, stk) {
       if (stk[k] === undefined || nd[k] <= stk[k]) continue;
       const nm = clean((list.find((x) => x && x.k === k) || {}).n || k, 60);
       return { err: stk[k] <= 0 ? nm + " is out of stock. Please remove it from your cart." : "Only " + stk[k] + " left of " + nm + ". Please reduce the quantity." };
+    }
+  }
+  if (szs) {
+    const nz = needZ(cart), list = Array.isArray(items) ? items : [];
+    for (const k in nz) for (const z in nz[k]) {
+      const l = szs[k] && szs[k][z];
+      if (l === undefined || nz[k][z] <= l) continue;
+      const nm = clean((list.find((x) => x && x.k === k) || {}).n || k, 60);
+      return { err: l <= 0 ? nm + " (" + z + " g) is out of stock. Please remove it from your cart." : "Only " + l + " left of " + nm + " (" + z + " g). Please reduce the quantity." };
     }
   }
   let disc = 0, msg = "", cc = "";
@@ -362,15 +398,30 @@ export default {
         await sweepHolds(env);
         const st = JSON.parse((await env.JUINATURALS.get("state")) || "{}"), stk = await kvJ(env, "stock", {});
         for (const k in stk) { if (!st[k] || typeof st[k] !== "object") st[k] = {}; st[k].n = stk[k]; }
+        const szs = await kvJ(env, "szstock", {});
+        for (const k in st) if (st[k] && Array.isArray(st[k].sz)) st[k].sz.forEach((r) => { const v = szs[k] && szs[k][r.z]; if (v === undefined) delete r.n; else r.n = v; });
+        st._pm = env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET ? "rzp" : "manual";
         return R(st);
       }
       if (m === "POST") {
         if (!isAdmin(rq, env)) return R({ error: "Unauthorized" }, 401);
         if (url.searchParams.has("verify")) return R({ ok: 1 });
         const b = await rq.text();
-        if (b.length > 60000) return R({ error: "Too large" }, 413);
+        if (b.length > 250000) return R({ error: "Too large" }, 413);
         let sj; try { sj = JSON.parse(b); } catch { return R({ error: "Bad JSON" }, 400); }
-        for (const k in sj) if (sj[k] && typeof sj[k] === "object" && !Array.isArray(sj[k])) delete sj[k].n; // stock lives in its own key
+        const ni = (v, a, z) => Math.min(Math.max(Math.round(+v) || 0, a), z);
+        for (const k in sj) if (sj[k] && typeof sj[k] === "object" && !Array.isArray(sj[k])) {
+          delete sj[k].n; // stock lives in its own keys
+          if (Array.isArray(sj[k].sz)) {
+            const seen = new Set();
+            sj[k].sz = sj[k].sz.slice(0, 10).map((r) => ({ z: ni(r && r.z, 0, 10000), p: ni(r && r.p, 0, 1e6), m: ni(r && r.m, 0, 1e6), a: !(r && r.a === false) })).filter((r) => r.z > 0 && !seen.has(r.z) && seen.add(r.z));
+          }
+        }
+        if (Array.isArray(sj._prods)) sj._prods = sj._prods.slice(0, 200).filter((x) => x && KEYRE.test(x.k)).map((x) => ({ k: x.k, n: clean(x.n, 80), i: clean(x.i, 8), c: clean(x.c, 20), h: ni(x.h, 0, 360), p: ni(x.p, 0, 1e6) }));
+        if (Array.isArray(sj._cp)) sj._cp = sj._cp.slice(0, 60).map((c) => ({ c: clean(c.c, 20).toUpperCase(), t: c.t === "f" ? "f" : "p", v: ni(c.v, 0, 1e6), min: ni(c.min, 0, 1e6), max: ni(c.max, 0, 1e6), on: !!c.on })).filter((c) => c.c);
+        if (sj._cfg) sj._cfg = { upn: clean(sj._cfg.upn, 40), bank: { name: clean((sj._cfg.bank || {}).name, 60), acc: /^\d{6,20}$/.test((sj._cfg.bank || {}).acc || "") ? sj._cfg.bank.acc : "", ifsc: /^[A-Za-z]{4}0[A-Za-z0-9]{6}$/.test((sj._cfg.bank || {}).ifsc || "") ? sj._cfg.bank.ifsc.toUpperCase() : "", bank: clean((sj._cfg.bank || {}).bank, 40) }, upi: /^[\w.\-]{2,40}@[a-zA-Z]{2,20}$/.test(sj._cfg.upi || "") ? sj._cfg.upi : "", open: sj._cfg.open !== false, msg: clean(sj._cfg.msg, 160), min: ni(sj._cfg.min, 0, 1e6) };
+        if (sj._ui) sj._ui = { ann: clean(sj._ui.ann, 160), heroT: clean(sj._ui.heroT, 120), heroD: clean(sj._ui.heroD, 300), color: /^#[0-9a-f]{6}$/i.test(sj._ui.color || "") ? sj._ui.color : "", wa: /^\d{10,15}$/.test(sj._ui.wa || "") ? sj._ui.wa : "", video: /^https:\/\/[^\s"'<>]+\.(mp4|webm)(\?[^\s"'<>]*)?$/i.test(sj._ui.video || "") ? sj._ui.video : "", quotes: clean(sj._ui.quotes, 900) };
+        if (sj._ref) sj._ref = { t: sj._ref.t === "p" ? "p" : "f", v: ni(sj._ref.v, 0, 1e6), min: ni(sj._ref.min, 0, 1e6), max: ni(sj._ref.max, 0, 1e6) };
         sj._trk = { h: [0, 1, 6, 12, 24, 168].includes(+(sj._trk || {}).h) ? +sj._trk.h : 168 }; // demand tracking interval (hours)
         await env.JUINATURALS.put("state", JSON.stringify(sj));
         return R({ ok: 1 });
@@ -395,7 +446,21 @@ export default {
         if (KEYRE.test(k) && Number.isFinite(n) && n !== 0 && Math.abs(n) <= 1e6) stk[k] = Math.max(0, (stk[k] ?? 0) + n);
       }
       await env.JUINATURALS.put("stock", JSON.stringify(stk));
-      return R({ ok: 1, stock: stk });
+      const szs = await kvJ(env, "szstock", {});
+      for (const [k, o] of Object.entries(b.setz || {})) {
+        if (!KEYRE.test(k) || !o || typeof o !== "object") continue;
+        for (const [z, v] of Object.entries(o)) {
+          const zi = Math.floor(+z); if (!(zi > 0 && zi <= 10000)) continue;
+          if (v === null || v === "") { if (szs[k]) { delete szs[k][zi]; if (!Object.keys(szs[k]).length) delete szs[k]; } continue; }
+          const n = Math.floor(+v); if (Number.isFinite(n) && n >= 0 && n <= 1e6) (szs[k] ||= {})[zi] = n;
+        }
+      }
+      for (const [k, o] of Object.entries(b.addz || {})) {
+        if (!KEYRE.test(k) || !o || typeof o !== "object") continue;
+        for (const [z, v] of Object.entries(o)) { const zi = Math.floor(+z), n = Math.floor(+v); if (zi > 0 && n && Math.abs(n) <= 1e6) (szs[k] ||= {})[zi] = Math.max(0, (szs[k][zi] ?? 0) + n); }
+      }
+      await env.JUINATURALS.put("szstock", JSON.stringify(szs));
+      return R({ ok: 1, stock: stk, szstock: szs });
     }
 
     // Shoppers' activity: searches, cart adds, checkout starts and a snapshot of the current cart.
@@ -587,11 +652,14 @@ export default {
       const ex = await rwdFor(env, b.code, ph);
       if (ex && ex.err) return R({ error: ex.err }, 400);
       await sweepHolds(env);
-      const q = quote(st, b.items, b.code, ex, await kvJ(env, "stock", {}));
+      const q = quote(st, b.items, b.code, ex, await kvJ(env, "stock", {}), await kvJ(env, "szstock", {}));
+      if (st._cfg && st._cfg.open === false) return R({ error: st._cfg.msg || "We are not taking orders right now. Please check back soon." }, 503);
       if (q.err) return R({ error: q.err }, 409);
       if (b.code && q.msg) return R({ error: q.msg }, 400);
       const { sub, lines, cart } = q, c = { ...SH, ...(st._ship || {}) };
-      const net = sub - q.disc, ship = net >= c.free ? 0 : c[zone(cu.pin)];
+      if (st._cfg && +st._cfg.min > 0 && sub < +st._cfg.min) return R({ error: "Minimum order value is â¹" + st._cfg.min }, 400);
+      const net = Math.round(sub - q.disc), ship = net >= (+c.free || 0) ? 0 : Math.round(+c[zone(cu.pin)] || 0);
+      if (!(net + ship >= 1)) return R({ error: "Your order total could not be calculated. Please refresh the page and try again." }, 400);
       const id = "JN" + Date.now().toString(36).toUpperCase().slice(-6) + Math.random().toString(36).slice(2, 4).toUpperCase();
       const o = { id, cust: cu, items: lines, cart, sub, ship, disc: q.disc, code: q.cc, total: net + ship, paid: false, status: "", history: [], created: Date.now() };
       push(o, "Awaiting payment");
@@ -613,30 +681,56 @@ export default {
       }
       const ix = JSON.parse((await env.JUINATURALS.get("u:" + ph)) || "[]"); ix.push(id);
       await env.JUINATURALS.put("u:" + ph, JSON.stringify(ix.slice(-300)));
-      if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) { await putOrder(env, o); await demOrder(env, cart); return R({ mode: "manual", id }); }
-      const r = await fetch("https://api.razorpay.com/v1/orders", {
-        method: "POST",
-        headers: { authorization: "Basic " + btoa(env.RAZORPAY_KEY_ID + ":" + env.RAZORPAY_KEY_SECRET), "content-type": "application/json" },
-        body: JSON.stringify({ amount: o.total * 100, currency: "INR", receipt: id }),
-      });
-      const rz = await r.json().catch(() => ({}));
-      if (!r.ok || !rz.id) { await releaseStock(env, o); return R({ error: "Payment service is unavailable. Please try again or order on WhatsApp." }, 502); }
+      if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) { await putOrder(env, o); await addHold(env, id, 12 * 3600 * 1000); await demOrder(env, cart); return R({ mode: "manual", id, total: o.total }); }
+      let rz = {}, rzOk = false;
+      try {
+        const r = await fetch("https://api.razorpay.com/v1/orders", {
+          method: "POST",
+          headers: { authorization: rzAuth(env), "content-type": "application/json" },
+          body: JSON.stringify({ amount: toPaise(o.total), currency: "INR", receipt: id, notes: { order: id, phone: ph } }),
+        });
+        rz = await r.json().catch(() => ({}));
+        rzOk = r.ok && !!rz.id;
+        if (!rzOk) console.log("Razorpay order error", r.status, JSON.stringify(rz.error || rz));
+      } catch (e) { console.log("Razorpay order exception", String(e)); }
+      if (!rzOk) { await releaseStock(env, o); return R({ error: "Payment service is unavailable. Please try again in a minute or order on WhatsApp." }, 502); }
       o.rzp = rz.id;
       await putOrder(env, o);
       await env.JUINATURALS.put("rz:" + rz.id, id);
       await addHold(env, id);
       await demOrder(env, cart);
-      return R({ id, rzp: rz.id, key: env.RAZORPAY_KEY_ID, amount: o.total * 100 });
+      return R({ id, rzp: rz.id, key: env.RAZORPAY_KEY_ID, amount: toPaise(o.total), total: o.total });
     }
 
     if (path === "/api/verify" && m === "POST") {
       const b = await rq.json().catch(() => null);
       const o = b && (await getOrder(env, clean(b.id, 20)));
       if (!o || !o.rzp || !env.RAZORPAY_KEY_SECRET) return R({ error: "Order not found" }, 404);
-      const exp = await hmac(env.RAZORPAY_KEY_SECRET, o.rzp + "|" + clean(b.pid, 60));
-      if (!same(exp, clean(b.sig, 100))) return R({ error: "Signature mismatch" }, 400);
-      await markPaid(env, o, clean(b.pid, 60));
-      return R({ ok: 1 });
+      if (o.paid) return R({ ok: 1, id: o.id });
+      const pid = clean(b.pid, 60);
+      const exp = await hmac(env.RAZORPAY_KEY_SECRET, o.rzp + "|" + pid);
+      if (same(exp, clean(b.sig, 100))) { await markPaid(env, o, pid); return R({ ok: 1, id: o.id }); }
+      // No valid signature (some UPI app flows do not return one): ask Razorpay directly.
+      if (pid && (await rzConfirm(env, o, pid))) { await markPaid(env, o, pid); return R({ ok: 1, id: o.id }); }
+      return R({ error: "Signature mismatch" }, 400);
+    }
+
+    // Customer-side "did my payment go through?" check. Used when the Razorpay window was closed or the
+    // UPI app was slow, and as a backup if the webhook is not set up. Asks Razorpay, never trusts the browser.
+    if (path === "/api/paystatus" && m === "POST") {
+      const ph = await who(rq, env); if (!ph) return R({ error: "Please log in" }, 401);
+      const b = await rq.json().catch(() => ({})), o = await getOrder(env, clean(b.id, 20));
+      if (!o || o.cust.phone !== ph) return R({ error: "Order not found" }, 404);
+      if (o.paid) return R({ paid: true, id: o.id });
+      if (o.rzp && env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET) {
+        try {
+          const r = await fetch(`https://api.razorpay.com/v1/orders/${o.rzp}/payments`, { headers: { authorization: rzAuth(env) } });
+          const j = await r.json().catch(() => ({}));
+          const hit = (j.items || []).find((x) => x.status === "captured" && x.amount === toPaise(o.total));
+          if (hit) { await markPaid(env, o, hit.id); return R({ paid: true, id: o.id }); }
+        } catch (e) { console.log("paystatus error", String(e)); }
+      }
+      return R({ paid: false, id: o.id, status: o.status });
     }
 
     if (path === "/api/webhook" && m === "POST") {
@@ -693,8 +787,8 @@ export default {
       if (o.paid && o.pid) {
         const r = await fetch(`https://api.razorpay.com/v1/payments/${o.pid}/refund`, {
           method: "POST",
-          headers: { authorization: "Basic " + btoa(env.RAZORPAY_KEY_ID + ":" + env.RAZORPAY_KEY_SECRET), "content-type": "application/json" },
-          body: JSON.stringify({ amount: o.total * 100, notes: { order: o.id } }),
+          headers: { authorization: rzAuth(env), "content-type": "application/json" },
+          body: JSON.stringify({ amount: toPaise(o.total), notes: { order: o.id } }),
         });
         if (!r.ok) return R({ error: "Refund could not be started. Please WhatsApp us." }, 502);
       }
@@ -704,15 +798,41 @@ export default {
       return R({ ok: 1 });
     }
 
+    // Customer tells us they paid by UPI / bank transfer (owner verifies and marks the order paid).
+    if (path === "/api/paynote" && m === "POST") {
+      const ph = await who(rq, env); if (!ph) return R({ error: "Please log in" }, 401);
+      const b = await rq.json().catch(() => ({})), o = await getOrder(env, clean(b.id, 20));
+      if (!o || o.cust.phone !== ph) return R({ error: "Order not found" }, 404);
+      if (o.paid) return R({ ok: 1 });
+      if (o.status !== "Awaiting payment") return R({ error: "This order is not awaiting payment" }, 400);
+      const u = clean(b.utr, 30).replace(/\s/g, "");
+      if (!/^[A-Za-z0-9]{8,30}$/.test(u)) return R({ error: "Enter the UPI reference / UTR number from your payment app (usually 12 digits)" }, 400);
+      // One UPI reference can only belong to one order (stops the same payment being claimed twice)
+      const uk = "utr:" + u.toUpperCase(), prevOrd = await env.JUINATURALS.get(uk);
+      if (prevOrd && prevOrd !== o.id) return R({ error: "This reference number was already used for another order. Please check it in your payment app." }, 400);
+      await env.JUINATURALS.put(uk, o.id, { expirationTtl: 90 * 86400 });
+      o.utr = u; o.history.push({ s: o.status, t: Date.now(), n: "Customer reported payment, ref " + u });
+      await putOrder(env, o);
+      return R({ ok: 1 });
+    }
+
+    // Re-open the online payment of an unpaid Razorpay order.
+    if (path === "/api/repay" && m === "POST") {
+      const ph = await who(rq, env); if (!ph) return R({ error: "Please log in" }, 401);
+      const b = await rq.json().catch(() => ({})), o = await getOrder(env, clean(b.id, 20));
+      if (!o || o.cust.phone !== ph || !o.rzp || o.paid || o.status !== "Awaiting payment") return R({ error: "This order cannot be paid online now" }, 400);
+      return R({ id: o.id, rzp: o.rzp, key: env.RAZORPAY_KEY_ID, amount: toPaise(o.total), total: o.total });
+    }
+
     if (path === "/api/track" && m === "GET") {
       const o = await getOrder(env, clean(url.searchParams.get("id"), 20).toUpperCase());
       if (!o || o.cust.phone !== clean(url.searchParams.get("phone"), 10)) return R({ error: "Order not found. Check the order ID and mobile number." }, 404);
-      return R({ id: o.id, paid: o.paid, status: o.status, items: o.items, ship: o.ship, total: o.total, courier: o.courier, awb: o.awb, url: o.url, history: o.history });
+      return R({ id: o.id, paid: o.paid, status: o.status, items: o.items, ship: o.ship, total: o.total, courier: o.courier, awb: o.awb, url: o.url, history: o.history, utr: o.utr || "", created: o.created });
     }
 
     if (path === "/api/orders" && m === "GET") {
       if (!isAdmin(rq, env)) return R({ error: "Unauthorized" }, 401);
-      const { keys } = await env.JUINATURALS.list({ prefix: "order:", limit: 100 });
+      const { keys } = await env.JUINATURALS.list({ prefix: "order:", limit: Math.min(Math.max(parseInt(url.searchParams.get("limit")) || 100, 1), 300) });
       const all = (await Promise.all(keys.map((k) => env.JUINATURALS.get(k.name).then(JSON.parse)))).filter(Boolean);
       return R(all.sort((a, b) => b.created - a.created).map(({ newAcct, ...x }) => x));
     }
@@ -723,7 +843,8 @@ export default {
       const o = b && (await getOrder(env, clean(b.id, 20)));
       if (!o || !STATUS.includes(b.status)) return R({ error: "Bad request" }, 400);
       o.courier = clean(b.courier, 40); o.awb = clean(b.awb, 40); o.url = /^https?:\/\//.test(b.url || "") ? clean(b.url, 300) : "";
-      push(o, b.status, [o.courier, o.awb].filter(Boolean).join(" "));
+      const pn = b.paid === true && !o.paid; if (pn) { o.paid = true; o.pid = o.pid || "manual"; }
+      push(o, b.status, [o.courier, o.awb].filter(Boolean).join(" ") + (pn ? " Payment confirmed by owner" : ""));
       if (b.status === "Cancelled") await releaseStock(env, o);
       else if (o.held && o.released) { // an order was brought back from Cancelled: reserve its stock again
         const h = await takeStock(env, o.cart, true);
