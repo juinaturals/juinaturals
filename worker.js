@@ -48,28 +48,34 @@ const HOLD_MS = 30 * 60 * 1000;
 const kvJ = async (env, k, d) => JSON.parse((await env.JUINATURALS.get(k)) || "null") ?? d;
 const needOf = (cart) => { const n = {}; for (const c of cart || []) n[c.k] = (n[c.k] || 0) + c.q; return n; };
 
+const needZ = (cart) => { const n = {}; for (const c of cart || []) { const o = (n[c.k] ||= {}); o[c.z] = (o[c.z] || 0) + c.q; } return n; };
+const szRows = (s) => (s && Array.isArray(s.sz) ? s.sz.filter((r) => r && r.z > 0) : []);
+
 // force=true takes whatever is possible (never below 0) and reports the short products instead of failing.
+// Two stock levels: "stock" (packs per product, all sizes) and "szstock" (packs per product and size).
 async function takeStock(env, cart, force) {
-  const stk = await kvJ(env, "stock", {}), nd = needOf(cart), short = [];
-  if (!Object.keys(nd).some((k) => stk[k] !== undefined)) return { ok: true, short }; // nothing here is tracked
-  for (const k in nd) if (stk[k] !== undefined && nd[k] > stk[k]) short.push(k);
-  if (short.length && !force) {
-    const k = short[0];
-    return { err: stk[k] <= 0 ? "Sorry, " + k + " just went out of stock. Please remove it from your cart." : "Only " + stk[k] + " left of " + k + ". Please reduce the quantity." };
-  }
+  const stk = await kvJ(env, "stock", {}), szs = await kvJ(env, "szstock", {}), nd = needOf(cart), nz = needZ(cart), short = [];
+  const trk = Object.keys(nd).some((k) => stk[k] !== undefined) || Object.keys(nz).some((k) => Object.keys(nz[k]).some((z) => szs[k] && szs[k][z] !== undefined));
+  if (!trk) return { ok: true, short };
+  let msg = "";
+  for (const k in nd) if (stk[k] !== undefined && nd[k] > stk[k]) { short.push(k); msg ||= stk[k] <= 0 ? "Sorry, " + k + " just went out of stock. Please remove it from your cart." : "Only " + stk[k] + " left of " + k + ". Please reduce the quantity."; }
+  for (const k in nz) for (const z in nz[k]) { const l = szs[k] && szs[k][z]; if (l !== undefined && nz[k][z] > l) { short.push(k + " " + z + "g"); msg ||= l <= 0 ? "Sorry, " + k + " " + z + " g just went out of stock. Please remove it from your cart." : "Only " + l + " left of " + k + " " + z + " g. Please reduce the quantity."; } }
+  if (short.length && !force) return { err: msg };
   for (const k in nd) if (stk[k] !== undefined) stk[k] = Math.max(0, stk[k] - nd[k]);
+  for (const k in nz) for (const z in nz[k]) if (szs[k] && szs[k][z] !== undefined) szs[k][z] = Math.max(0, szs[k][z] - nz[k][z]);
   await env.JUINATURALS.put("stock", JSON.stringify(stk));
+  await env.JUINATURALS.put("szstock", JSON.stringify(szs));
   return { ok: true, short };
 }
 
 // Gives the reserved packs back. Safe to call twice; only orders that actually reserved stock are touched.
 async function releaseStock(env, o) {
   if (!o.held || o.released) return;
-  const stk = await kvJ(env, "stock", {}), nd = needOf(o.cart);
-  if (Object.keys(nd).some((k) => stk[k] !== undefined)) {
-    for (const k in nd) if (stk[k] !== undefined) stk[k] += nd[k];
-    await env.JUINATURALS.put("stock", JSON.stringify(stk));
-  }
+  const stk = await kvJ(env, "stock", {}), szs = await kvJ(env, "szstock", {}), nd = needOf(o.cart), nz = needZ(o.cart);
+  for (const k in nd) if (stk[k] !== undefined) stk[k] += nd[k];
+  for (const k in nz) for (const z in nz[k]) if (szs[k] && szs[k][z] !== undefined) szs[k][z] += nz[k][z];
+  await env.JUINATURALS.put("stock", JSON.stringify(stk));
+  await env.JUINATURALS.put("szstock", JSON.stringify(szs));
   o.released = true;
 }
 
@@ -143,13 +149,19 @@ const putAcct = (env, a) => env.JUINATURALS.put("acct:" + a.phone, JSON.stringif
 const pub = (o) => ({ id: o.id, paid: o.paid, status: o.status, items: o.items, cart: o.cart, ship: o.ship, total: o.total, courier: o.courier, awb: o.awb, url: o.url, history: o.history, created: o.created });
 const DEFCP = [{ c: "WELCOME10", t: "p", v: 10, max: 100, min: 299, on: true }, { c: "SAVE50", t: "f", v: 50, min: 499, on: true }];
 
-function quote(st, items, code, extra, stk) {
+function quote(st, items, code, extra, stk, szs) {
   let sub = 0; const lines = [], cart = [];
   for (const it of (Array.isArray(items) ? items : []).slice(0, 40)) {
     const s = st[it.k] || (DEF[it.k] ? { a: true, p: DEF[it.k] } : null);
-    if (!s || !s.a) return { err: "An item in your cart is not available right now" };
-    const z = [50, 100, 250].includes(+it.z) ? +it.z : 100, q = Math.min(Math.max(parseInt(it.q) || 1, 1), 20);
-    sub += pr(+s.p, z) * q;
+    if (!s || !s.a || s.hide) return { err: "An item in your cart is not available right now" };
+    const rows = szRows(s), zr = Math.floor(+it.z), q = Math.min(Math.max(parseInt(it.q) || 1, 1), 20);
+    let z, unit;
+    if (rows.length) {
+      const r = rows.find((x) => x.z === zr && x.a !== false);
+      if (!r) return { err: "A pack size in your cart is no longer available. Please remove it and add it again." };
+      z = zr; unit = +r.p > 0 ? +r.p : pr(+s.p, z);
+    } else { z = [50, 100, 250].includes(zr) ? zr : 100; unit = pr(+s.p, z); }
+    sub += unit * q;
     lines.push(`${clean(it.n || it.k, 60)} ${z} g Ã ${q}`);
     cart.push({ k: clean(it.k, 30), z, q });
   }
@@ -159,6 +171,15 @@ function quote(st, items, code, extra, stk) {
       if (stk[k] === undefined || nd[k] <= stk[k]) continue;
       const nm = clean((list.find((x) => x && x.k === k) || {}).n || k, 60);
       return { err: stk[k] <= 0 ? nm + " is out of stock. Please remove it from your cart." : "Only " + stk[k] + " left of " + nm + ". Please reduce the quantity." };
+    }
+  }
+  if (szs) {
+    const nz = needZ(cart), list = Array.isArray(items) ? items : [];
+    for (const k in nz) for (const z in nz[k]) {
+      const l = szs[k] && szs[k][z];
+      if (l === undefined || nz[k][z] <= l) continue;
+      const nm = clean((list.find((x) => x && x.k === k) || {}).n || k, 60);
+      return { err: l <= 0 ? nm + " (" + z + " g) is out of stock. Please remove it from your cart." : "Only " + l + " left of " + nm + " (" + z + " g). Please reduce the quantity." };
     }
   }
   let disc = 0, msg = "", cc = "";
@@ -362,15 +383,29 @@ export default {
         await sweepHolds(env);
         const st = JSON.parse((await env.JUINATURALS.get("state")) || "{}"), stk = await kvJ(env, "stock", {});
         for (const k in stk) { if (!st[k] || typeof st[k] !== "object") st[k] = {}; st[k].n = stk[k]; }
+        const szs = await kvJ(env, "szstock", {});
+        for (const k in st) if (st[k] && Array.isArray(st[k].sz)) st[k].sz.forEach((r) => { const v = szs[k] && szs[k][r.z]; if (v === undefined) delete r.n; else r.n = v; });
         return R(st);
       }
       if (m === "POST") {
         if (!isAdmin(rq, env)) return R({ error: "Unauthorized" }, 401);
         if (url.searchParams.has("verify")) return R({ ok: 1 });
         const b = await rq.text();
-        if (b.length > 60000) return R({ error: "Too large" }, 413);
+        if (b.length > 250000) return R({ error: "Too large" }, 413);
         let sj; try { sj = JSON.parse(b); } catch { return R({ error: "Bad JSON" }, 400); }
-        for (const k in sj) if (sj[k] && typeof sj[k] === "object" && !Array.isArray(sj[k])) delete sj[k].n; // stock lives in its own key
+        const ni = (v, a, z) => Math.min(Math.max(Math.round(+v) || 0, a), z);
+        for (const k in sj) if (sj[k] && typeof sj[k] === "object" && !Array.isArray(sj[k])) {
+          delete sj[k].n; // stock lives in its own keys
+          if (Array.isArray(sj[k].sz)) {
+            const seen = new Set();
+            sj[k].sz = sj[k].sz.slice(0, 10).map((r) => ({ z: ni(r && r.z, 0, 10000), p: ni(r && r.p, 0, 1e6), m: ni(r && r.m, 0, 1e6), a: !(r && r.a === false) })).filter((r) => r.z > 0 && !seen.has(r.z) && seen.add(r.z));
+          }
+        }
+        if (Array.isArray(sj._prods)) sj._prods = sj._prods.slice(0, 200).filter((x) => x && KEYRE.test(x.k)).map((x) => ({ k: x.k, n: clean(x.n, 80), i: clean(x.i, 8), c: clean(x.c, 20), h: ni(x.h, 0, 360), p: ni(x.p, 0, 1e6) }));
+        if (Array.isArray(sj._cp)) sj._cp = sj._cp.slice(0, 60).map((c) => ({ c: clean(c.c, 20).toUpperCase(), t: c.t === "f" ? "f" : "p", v: ni(c.v, 0, 1e6), min: ni(c.min, 0, 1e6), max: ni(c.max, 0, 1e6), on: !!c.on })).filter((c) => c.c);
+        if (sj._cfg) sj._cfg = { upi: /^[\w.\-]{2,40}@[a-zA-Z]{2,20}$/.test(sj._cfg.upi || "") ? sj._cfg.upi : "", open: sj._cfg.open !== false, msg: clean(sj._cfg.msg, 160), min: ni(sj._cfg.min, 0, 1e6) };
+        if (sj._ui) sj._ui = { ann: clean(sj._ui.ann, 160), heroT: clean(sj._ui.heroT, 120), heroD: clean(sj._ui.heroD, 300), color: /^#[0-9a-f]{6}$/i.test(sj._ui.color || "") ? sj._ui.color : "", wa: /^\d{10,15}$/.test(sj._ui.wa || "") ? sj._ui.wa : "" };
+        if (sj._ref) sj._ref = { t: sj._ref.t === "p" ? "p" : "f", v: ni(sj._ref.v, 0, 1e6), min: ni(sj._ref.min, 0, 1e6), max: ni(sj._ref.max, 0, 1e6) };
         sj._trk = { h: [0, 1, 6, 12, 24, 168].includes(+(sj._trk || {}).h) ? +sj._trk.h : 168 }; // demand tracking interval (hours)
         await env.JUINATURALS.put("state", JSON.stringify(sj));
         return R({ ok: 1 });
@@ -395,7 +430,21 @@ export default {
         if (KEYRE.test(k) && Number.isFinite(n) && n !== 0 && Math.abs(n) <= 1e6) stk[k] = Math.max(0, (stk[k] ?? 0) + n);
       }
       await env.JUINATURALS.put("stock", JSON.stringify(stk));
-      return R({ ok: 1, stock: stk });
+      const szs = await kvJ(env, "szstock", {});
+      for (const [k, o] of Object.entries(b.setz || {})) {
+        if (!KEYRE.test(k) || !o || typeof o !== "object") continue;
+        for (const [z, v] of Object.entries(o)) {
+          const zi = Math.floor(+z); if (!(zi > 0 && zi <= 10000)) continue;
+          if (v === null || v === "") { if (szs[k]) { delete szs[k][zi]; if (!Object.keys(szs[k]).length) delete szs[k]; } continue; }
+          const n = Math.floor(+v); if (Number.isFinite(n) && n >= 0 && n <= 1e6) (szs[k] ||= {})[zi] = n;
+        }
+      }
+      for (const [k, o] of Object.entries(b.addz || {})) {
+        if (!KEYRE.test(k) || !o || typeof o !== "object") continue;
+        for (const [z, v] of Object.entries(o)) { const zi = Math.floor(+z), n = Math.floor(+v); if (zi > 0 && n && Math.abs(n) <= 1e6) (szs[k] ||= {})[zi] = Math.max(0, (szs[k][zi] ?? 0) + n); }
+      }
+      await env.JUINATURALS.put("szstock", JSON.stringify(szs));
+      return R({ ok: 1, stock: stk, szstock: szs });
     }
 
     // Shoppers' activity: searches, cart adds, checkout starts and a snapshot of the current cart.
@@ -587,10 +636,12 @@ export default {
       const ex = await rwdFor(env, b.code, ph);
       if (ex && ex.err) return R({ error: ex.err }, 400);
       await sweepHolds(env);
-      const q = quote(st, b.items, b.code, ex, await kvJ(env, "stock", {}));
+      const q = quote(st, b.items, b.code, ex, await kvJ(env, "stock", {}), await kvJ(env, "szstock", {}));
+      if (st._cfg && st._cfg.open === false) return R({ error: st._cfg.msg || "We are not taking orders right now. Please check back soon." }, 503);
       if (q.err) return R({ error: q.err }, 409);
       if (b.code && q.msg) return R({ error: q.msg }, 400);
       const { sub, lines, cart } = q, c = { ...SH, ...(st._ship || {}) };
+      if (st._cfg && +st._cfg.min > 0 && sub < +st._cfg.min) return R({ error: "Minimum order value is â¹" + st._cfg.min }, 400);
       const net = sub - q.disc, ship = net >= c.free ? 0 : c[zone(cu.pin)];
       const id = "JN" + Date.now().toString(36).toUpperCase().slice(-6) + Math.random().toString(36).slice(2, 4).toUpperCase();
       const o = { id, cust: cu, items: lines, cart, sub, ship, disc: q.disc, code: q.cc, total: net + ship, paid: false, status: "", history: [], created: Date.now() };
@@ -613,7 +664,7 @@ export default {
       }
       const ix = JSON.parse((await env.JUINATURALS.get("u:" + ph)) || "[]"); ix.push(id);
       await env.JUINATURALS.put("u:" + ph, JSON.stringify(ix.slice(-300)));
-      if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) { await putOrder(env, o); await demOrder(env, cart); return R({ mode: "manual", id }); }
+      if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) { await putOrder(env, o); await demOrder(env, cart); return R({ mode: "manual", id, total: o.total }); }
       const r = await fetch("https://api.razorpay.com/v1/orders", {
         method: "POST",
         headers: { authorization: "Basic " + btoa(env.RAZORPAY_KEY_ID + ":" + env.RAZORPAY_KEY_SECRET), "content-type": "application/json" },
@@ -712,7 +763,7 @@ export default {
 
     if (path === "/api/orders" && m === "GET") {
       if (!isAdmin(rq, env)) return R({ error: "Unauthorized" }, 401);
-      const { keys } = await env.JUINATURALS.list({ prefix: "order:", limit: 100 });
+      const { keys } = await env.JUINATURALS.list({ prefix: "order:", limit: Math.min(Math.max(parseInt(url.searchParams.get("limit")) || 100, 1), 300) });
       const all = (await Promise.all(keys.map((k) => env.JUINATURALS.get(k.name).then(JSON.parse)))).filter(Boolean);
       return R(all.sort((a, b) => b.created - a.created).map(({ newAcct, ...x }) => x));
     }
@@ -723,7 +774,8 @@ export default {
       const o = b && (await getOrder(env, clean(b.id, 20)));
       if (!o || !STATUS.includes(b.status)) return R({ error: "Bad request" }, 400);
       o.courier = clean(b.courier, 40); o.awb = clean(b.awb, 40); o.url = /^https?:\/\//.test(b.url || "") ? clean(b.url, 300) : "";
-      push(o, b.status, [o.courier, o.awb].filter(Boolean).join(" "));
+      const pn = b.paid === true && !o.paid; if (pn) { o.paid = true; o.pid = o.pid || "manual"; }
+      push(o, b.status, [o.courier, o.awb].filter(Boolean).join(" ") + (pn ? " Payment confirmed by owner" : ""));
       if (b.status === "Cancelled") await releaseStock(env, o);
       else if (o.held && o.released) { // an order was brought back from Cancelled: reserve its stock again
         const h = await takeStock(env, o.cart, true);
