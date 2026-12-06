@@ -1,6 +1,7 @@
 import html from "./index.html";
 
 const J = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" };
+const VID_MAX = 20 * 1024 * 1024; // largest story video (KV allows 25 MB)
 const R = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: J });
 
 // Defaults for the four starter products (used until you save in Admin)
@@ -419,15 +420,61 @@ async function rewardReferrer(env, o) {
 
 const CANCELABLE = ["Awaiting payment", "Order placed"];
 
-// Story videos: limits and file-type checks (we look at the first bytes, not the file name)
-const REEL_MAX = 6, REEL_BYTES = 12 * 1024 * 1024;
-const isMp4 = (u) => u.length >= 12 && String.fromCharCode(u[4], u[5], u[6], u[7]) === "ftyp";
-const isWebm = (u) => u.length >= 4 && u[0] === 0x1a && u[1] === 0x45 && u[2] === 0xdf && u[3] === 0xa3;
-
 export default {
   async fetch(rq, env) {
     const url = new URL(rq.url), path = url.pathname, m = rq.method;
     if (!env.JUINATURALS && path.startsWith("/api/")) return R({ error: "KV namespace JUINATURALS not bound" }, 500);
+
+    // ---------- Story videos: the owner uploads short clips in Admin > Videos; the home page plays them in a loop ----------
+    if (path === "/api/vid" && m === "POST") {
+      { const dn = await adminDeny(rq, env); if (dn) return dn; }
+      const type = (rq.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+      if (type !== "video/mp4" && type !== "video/webm") return R({ error: "Please choose an .mp4 or .webm video." }, 415);
+      if ((+rq.headers.get("content-length") || 0) > VID_MAX + 4096) return R({ error: "Video is too big. Keep it under 20 MB (a 20 to 30 second clip is about 2 MB)." }, 413);
+      const buf = await rq.arrayBuffer();
+      if (buf.byteLength < 2048) return R({ error: "That file looks empty." }, 400);
+      if (buf.byteLength > VID_MAX) return R({ error: "Video is too big. Keep it under 20 MB." }, 413);
+      const list = await kvJ(env, "vids", []);
+      if (list.length >= 8) return R({ error: "You can keep up to 8 videos. Delete an old one first." }, 409);
+      const id = "v" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      let title = ""; try { title = decodeURIComponent(rq.headers.get("x-vid-title") || ""); } catch (e) {}
+      await env.JUINATURALS.put("vid:" + id, buf, { metadata: { type } });
+      list.push({ id, t: clean(title, 60) || "New video", type, size: buf.byteLength, on: true, created: Date.now() });
+      await env.JUINATURALS.put("vids", JSON.stringify(list));
+      return R({ ok: 1, id, list });
+    }
+    if (path === "/api/vids" && (m === "GET" || m === "POST")) {
+      { const dn = await adminDeny(rq, env); if (dn) return dn; }
+      let list = await kvJ(env, "vids", []);
+      if (m === "GET") return R(list);
+      const b = await rq.json().catch(() => ({}));
+      if (b.del) {
+        const id = String(b.del).replace(/[^a-z0-9]/gi, "");
+        list = list.filter((v) => v.id !== id); await env.JUINATURALS.delete("vid:" + id);
+      } else if (Array.isArray(b.order)) {
+        const by = Object.fromEntries(list.map((v) => [v.id, v])), o = b.order.filter((id) => by[id]);
+        list.forEach((v) => { if (!o.includes(v.id)) o.push(v.id); }); list = o.map((id) => by[id]);
+      } else if (b.id) {
+        const v = list.find((x) => x.id === b.id); if (!v) return R({ error: "Video not found" }, 404);
+        if ("on" in b) v.on = !!b.on;
+        if ("title" in b) v.t = clean(b.title, 60) || v.t;
+      }
+      await env.JUINATURALS.put("vids", JSON.stringify(list));
+      return R({ ok: 1, list });
+    }
+    if (path.startsWith("/api/vid/") && (m === "GET" || m === "HEAD")) {
+      const id = path.slice(9).replace(/[^a-z0-9]/gi, "");
+      const { value, metadata } = await env.JUINATURALS.getWithMetadata("vid:" + id, "arrayBuffer");
+      if (!value) return new Response("Not found", { status: 404 });
+      const total = value.byteLength, hd = { "content-type": (metadata && metadata.type) || "video/mp4", "accept-ranges": "bytes", "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" };
+      const rg = /^bytes=(\d*)-(\d*)$/.exec(rq.headers.get("range") || ""); // iPhones only play video when byte ranges work
+      if (rg && (rg[1] || rg[2])) {
+        const a = rg[1] === "" ? Math.max(0, total - +rg[2]) : +rg[1], z = rg[1] === "" || rg[2] === "" ? total - 1 : Math.min(+rg[2], total - 1);
+        if (a > z || a >= total) return new Response(null, { status: 416, headers: { ...hd, "content-range": "bytes */" + total } });
+        return new Response(m === "HEAD" ? null : value.slice(a, z + 1), { status: 206, headers: { ...hd, "content-range": `bytes ${a}-${z}/${total}`, "content-length": String(z - a + 1) } });
+      }
+      return new Response(m === "HEAD" ? null : value, { headers: { ...hd, "content-length": String(total) } });
+    }
 
     if (path === "/api/state") {
       if (m === "GET") {
@@ -439,6 +486,7 @@ export default {
         const szs = await kvJ(env, "szstock", {});
         for (const k in st) if (st[k] && Array.isArray(st[k].sz)) st[k].sz.forEach((r) => { const v = szs[k] && szs[k][r.z]; if (v === undefined) delete r.n; else r.n = v; });
         st._pm = env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET ? "rzp" : "manual";
+        st._vids = (await kvJ(env, "vids", [])).filter((v) => v.on).map((v) => ({ id: v.id, t: v.t, type: v.type })); // playlist for the home page
         if (!full) { // shoppers never need the bank account or inactive coupons
           if (st._cfg) { const { bank, ...pubCfg } = st._cfg; st._cfg = pubCfg; }
           if (Array.isArray(st._cp)) st._cp = st._cp.filter((c) => c && c.on);
@@ -451,6 +499,7 @@ export default {
         const b = await rq.text();
         if (b.length > 250000) return R({ error: "Too large" }, 413);
         let sj; try { sj = JSON.parse(b); } catch { return R({ error: "Bad JSON" }, 400); }
+        delete sj._vids; // videos are managed on their own endpoints
         const ni = (v, a, z) => Math.min(Math.max(Math.round(+v) || 0, a), z);
         for (const k in sj) if (sj[k] && typeof sj[k] === "object" && !Array.isArray(sj[k])) {
           delete sj[k].n; // stock lives in its own keys
@@ -954,65 +1003,6 @@ export default {
       }
       await putOrder(env, o);
       return R({ ok: 1 });
-    }
-
-    // ===== Story videos: small muted videos the owner uploads in Admin; the home page plays them in a loop =====
-    // KV keys: "reels" = [{id, t, on, ct, sz, ts}] (order = play order) and "vid:<id>" = the video bytes.
-    if (path === "/api/reels") {
-      const all = url.searchParams.has("all");
-      if (all || m === "POST") { const dn = await adminDeny(rq, env); if (dn) return dn; }
-      if (m === "GET") {
-        const L = await kvJ(env, "reels", []);
-        const out = (all ? L : L.filter((r) => r.on)).map((r) => ({ id: r.id, t: r.t, on: r.on, sz: r.sz, ct: r.ct }));
-        return new Response(JSON.stringify({ reels: out }), { headers: { ...J, "cache-control": all ? "no-store" : "public, max-age=30" } });
-      }
-      if (m === "POST") { // upload: raw video bytes in the body, title in ?name=
-        const L = await kvJ(env, "reels", []);
-        if (L.length >= REEL_MAX) return R({ error: "You can keep up to " + REEL_MAX + " videos. Delete one first." }, 400);
-        const len = +(rq.headers.get("content-length") || 0);
-        if (len > REEL_BYTES) return R({ error: "Video is too large. Keep it under " + (REEL_BYTES >> 20) + " MB (720p is plenty)." }, 413);
-        const buf = await rq.arrayBuffer();
-        if (!buf.byteLength || buf.byteLength > REEL_BYTES) return R({ error: "Video is empty or larger than " + (REEL_BYTES >> 20) + " MB." }, 413);
-        const u8 = new Uint8Array(buf, 0, Math.min(16, buf.byteLength));
-        const ct = isMp4(u8) ? "video/mp4" : isWebm(u8) ? "video/webm" : "";
-        if (!ct) return R({ error: "Please upload an .mp4 or .webm video." }, 400);
-        const id = "v" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-        await env.JUINATURALS.put("vid:" + id, buf);
-        L.push({ id, t: clean(url.searchParams.get("name"), 40) || "Story " + (L.length + 1), on: true, ct, sz: buf.byteLength, ts: Date.now() });
-        await env.JUINATURALS.put("reels", JSON.stringify(L));
-        return R({ ok: 1, id });
-      }
-      return R({ error: "Method not allowed" }, 405);
-    }
-    if (path === "/api/reels/edit" && m === "POST") { // { id, t?, on?, move?: -1|1, del?: true }
-      { const dn = await adminDeny(rq, env); if (dn) return dn; }
-      const b = await rq.json().catch(() => null), L = await kvJ(env, "reels", []), i = b ? L.findIndex((r) => r.id === b.id) : -1;
-      if (i < 0) return R({ error: "Video not found" }, 404);
-      if (b.del) { await env.JUINATURALS.delete("vid:" + L[i].id); L.splice(i, 1); }
-      else {
-        if (typeof b.t === "string") L[i].t = clean(b.t, 40) || L[i].t;
-        if (typeof b.on === "boolean") L[i].on = b.on;
-        if (b.move === -1 && i > 0) [L[i - 1], L[i]] = [L[i], L[i - 1]];
-        if (b.move === 1 && i < L.length - 1) [L[i + 1], L[i]] = [L[i], L[i + 1]];
-      }
-      await env.JUINATURALS.put("reels", JSON.stringify(L));
-      return R({ ok: 1, reels: L.map((r) => ({ id: r.id, t: r.t, on: r.on, sz: r.sz, ct: r.ct })) });
-    }
-    if (path.startsWith("/media/") && m === "GET") {
-      if (!env.JUINATURALS) return new Response("Not found", { status: 404 });
-      const id = path.slice(7);
-      if (!/^v[a-z0-9]{6,24}$/.test(id)) return new Response("Not found", { status: 404 });
-      const buf = await env.JUINATURALS.get("vid:" + id, { type: "arrayBuffer", cacheTtl: 3600 });
-      if (!buf) return new Response("Not found", { status: 404 });
-      const n = buf.byteLength, u8 = new Uint8Array(buf, 0, Math.min(16, n));
-      const H = { "content-type": isWebm(u8) ? "video/webm" : "video/mp4", "accept-ranges": "bytes", "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" };
-      const rg = /^bytes=(\d*)-(\d*)$/.exec(rq.headers.get("range") || "");
-      if (rg && (rg[1] || rg[2])) { // browsers (Safari especially) ask for video in byte ranges
-        let a = rg[1] === "" ? Math.max(0, n - +rg[2]) : +rg[1], z = rg[1] === "" || rg[2] === "" ? n - 1 : Math.min(+rg[2], n - 1);
-        if (a > z || a >= n) return new Response(null, { status: 416, headers: { ...H, "content-range": "bytes */" + n } });
-        return new Response(buf.slice(a, z + 1), { status: 206, headers: { ...H, "content-range": `bytes ${a}-${z}/${n}`, "content-length": String(z - a + 1) } });
-      }
-      return new Response(buf, { headers: { ...H, "content-length": String(n) } });
     }
 
     if (path === "/" || path === "/index.html")
